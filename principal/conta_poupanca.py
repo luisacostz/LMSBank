@@ -1,84 +1,70 @@
 '''
 Módulo: conta_poupanca.py
-Descrição: Conta poupança. Rende todo MÊS. A conta lembra até que dia o rendimento
-já foi pago (ultimo_rendimento) e, ao aplicar, paga os meses completos que faltam.
+Descrição: Conta poupança. O rendimento é aplicado manualmente e rende 1 mês por vez.
 '''
 
-from __future__ import annotations # para usar ContaPoupanca como tipo de retorno de from_dict()
-import calendar # para calendar.monthrange() no somar_meses()
-from datetime import date # para guardar a data do último rendimento
-from typing import TYPE_CHECKING # para evitar import circular
-from conta import Conta # Classe abstrata Conta, que define o que é comum a todas as contas e o fluxo das operações.
+from __future__ import annotations
+from typing import TYPE_CHECKING
+from conta import Conta
+from excecoes import OperacaoInvalidaError, ValorInvalidoError
+from transacao import RENDIMENTO, SAQUE
 
-# Será usado apenas para type hinting, não para criar objetos.
 if TYPE_CHECKING:
     from agencia import Agencia
     from cliente import Cliente
 
-TAXA_PADRAO = 0.005  # 0,8% ao mês
+TAXA_PADRAO = 0.005  # 0,5% ao mês
 
-# Função auxiliar para somar meses a uma data. Se o dia não existir no mês de destino, usa o último dia.
-def somar_meses(data: date, meses: int) -> date:
-    total = data.month - 1 + meses
-    ano = data.year + total // 12
-    mes = total % 12 + 1 
-    dia = min(data.day, calendar.monthrange(ano, mes)[1])
-    return date(ano, mes, dia)
 
-# Classe ContaPoupanca.
 class ContaPoupanca(Conta):
-    def __init__(self, numero: str, saldo: float = 0.0, cliente: Cliente = None,
-                 agencia: Agencia = None, taxa_rendimento: float = TAXA_PADRAO,
-                 ultimo_rendimento: date = None) -> None:
-        super().__init__(numero, saldo, cliente, agencia)
-        self.taxa_rendimento = taxa_rendimento                    # taxa MENSAL
-        self.ultimo_rendimento = ultimo_rendimento or date.today()  # conta nova começa hoje
+    nome_json = "ContaPoupanca"
 
-    # Saldo disponível é o que a conta pode gastar agora (a poupança não tem cheque especial).
+    def __init__(self, numero: str, saldo: float = 0.0, cliente: Cliente = None,
+                 agencia: Agencia = None, taxa_rendimento: float = TAXA_PADRAO) -> None:
+        super().__init__(numero, saldo, cliente, agencia)
+        self.taxa_rendimento = taxa_rendimento
+
     def saldo_disponivel(self) -> float:
         return self.saldo
 
-    # O tipo da conta é usado no JSON e na exibição para o usuário.
     def tipo(self) -> str:
         return "poupanca"
 
-    # Aplica o rendimento da poupança, se já passou um mês completo desde o último rendimento (juros compostos).
-    def aplicar_rendimento(self, hoje: date = None) -> float:
-        # Se não passar nenhum argumento, considera hoje como data de referência.
-        hoje = hoje or date.today()
-        # Conta quantos meses completos já passaram.
-        meses = 0
-        # Avança mês a mês, até que o próximo mês seja maior que hoje.
-        while somar_meses(self.ultimo_rendimento, meses + 1) <= hoje:
-            meses += 1
-        if meses == 0:
+    def aplicar_rendimento(self) -> float:
+        ganho = round(self.saldo * self.taxa_rendimento, 2)
+        if ganho <= 0:
             return 0.0
-        # Calcula o rendimento composto: saldo * ((1 + taxa) ** meses - 1)
-        ganho = round(self.saldo * ((1 + self.taxa_rendimento) ** meses - 1), 2)
-        self.saldo += ganho
-        # Avança só os meses pagos: os dias que sobraram contam para o próximo rendimento.
-        self.ultimo_rendimento = somar_meses(self.ultimo_rendimento, meses)
+        self.saldo = round(self.saldo + ganho, 2)
+        self.registrar_transacao(RENDIMENTO, ganho)
         return ganho
 
-    # Conversão para o JSON. Adiciona a taxa de rendimento e a data do último rendimento ao dicionário.
+    def consultar_projecao_rendimento(self, meses: int) -> float:
+        if isinstance(meses, bool) or not isinstance(meses, int) or meses < 1:
+            raise ValorInvalidoError("Informe um número inteiro de meses maior que zero.")
+        return round(self.saldo * ((1 + self.taxa_rendimento) ** meses - 1), 2)
+
+    def resgate_total(self) -> float:
+        if self.saldo <= 0:
+            raise OperacaoInvalidaError("Não há saldo para resgatar.")
+        valor = self.saldo
+        self.saldo = 0.0
+        self.registrar_transacao(SAQUE, valor)
+        return valor
+
     def to_dict(self) -> dict:
         dados = super().to_dict()
-        dados["taxa_rendimento"] = self.taxa_rendimento
-        dados["ultimo_rendimento"] = self.ultimo_rendimento.isoformat() 
+        dados["taxaRendimento"] = self.taxa_rendimento
         return dados
 
-    # Cria uma conta poupança a partir de um dicionário. O cliente e a agência podem ser passados como argumentos.
     @classmethod
     def from_dict(cls, dados: dict, cliente: Cliente = None,
                   agencia: Agencia = None) -> ContaPoupanca:
-        texto = dados.get("ultimo_rendimento")
-        # Poupança antiga, sem a data no JSON: começa a contar de hoje.
-        ultimo = date.fromisoformat(texto) if texto else None
-        return cls(
+        conta = cls(
             numero=dados["numero"],
             saldo=dados.get("saldo", 0.0),
             cliente=cliente,
             agencia=agencia,
-            taxa_rendimento=dados.get("taxa_rendimento", TAXA_PADRAO),
-            ultimo_rendimento=ultimo,
+            taxa_rendimento=dados.get("taxaRendimento", TAXA_PADRAO),
         )
+        conta._carregar_transacoes(dados)
+        return conta
