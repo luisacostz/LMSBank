@@ -1,82 +1,98 @@
 '''
 Módulo: cliente.py
 Descrição: Classe Cliente. Um cliente pode ter N contas; cada conta tem 1 cliente.
+O cliente fica dentro de uma agência e carrega as próprias contas.
 '''
 
-# Importa o suporte a anotações de tipo adiadas (evita erro de referência circular)
 from __future__ import annotations
-
-# Importa TYPE_CHECKING e List para tipagem estática das listas de objetos
 from typing import TYPE_CHECKING, List
+# Importa a fábrica para recriar as contas do cliente a partir do JSON
+from conta_factory import ContaFactory
+from cpf import formatar_cpf, limpar_cpf, validar_cpf
+from excecoes import CpfInvalidoError, OperacaoInvalidaError
 
-# Importa as funções utilitárias para formatar e validar o número de CPF
-from cpf import limpar_cpf, validar_cpf
-
-# Importa a exceção personalizada lançada quando o CPF informado é inválido
-from excecoes import CpfInvalidoError
-
-# Importa a classe Conta apenas durante a verificação de tipos, evitando importação circular em tempo de execução
 if TYPE_CHECKING:
+    from agencia import Agencia
     from conta import Conta
 
 
-# Classe que representa um cliente do banco
+# Classe que representa um cliente do banco. O cliente guarda as próprias contas e sabe em que agência está
 class Cliente:
     # Método construtor que valida o CPF e inicializa os atributos do cliente
-    def __init__(self, nome: str, cpf: str, data_nascimento: str = "",
-                 email: str = "", telefone: str = "", endereco: str = "",
-                 contas: List[Conta] = None) -> None:
-        # Remove caracteres não numéricos do CPF informado
+    def __init__(self, nome: str, cpf: str, email: str = "", telefone: str = "",
+                 contas: List[Conta] = None, agencia: Agencia = None) -> None:
         cpf_limpo = limpar_cpf(str(cpf))
-        # Verifica se o CPF é válido; caso contrário, lança uma exceção
         if not validar_cpf(cpf_limpo):
             raise CpfInvalidoError(
                 "CPF inválido! Precisa ter 11 números e os 2 últimos dígitos (verificadores) corretos."
             )
         self.nome = nome
         self.cpf = cpf_limpo
-        self.data_nascimento = data_nascimento
         self.email = email
         self.telefone = telefone
-        self.endereco = endereco
-        # Inicializa a lista de contas do cliente (cria lista vazia se nenhuma for passada)
         self.contas = contas if contas is not None else []
+        # A agência é preenchida quando o cliente é adicionado a uma agência (não vai para o JSON)
+        self.agencia = agencia
 
     # Método para vincular uma conta ao cliente (1 cliente pode ter N contas)
     def adicionar_conta(self, conta: Conta) -> None:
-        # Adiciona a conta apenas se ela ainda não estiver na lista do cliente
         if conta not in self.contas:
             self.contas.append(conta)
-        # Define este cliente como o titular da conta
         conta.cliente = self
 
-    # Método para retornar uma cópia da lista de contas pertencentes ao cliente
-    def listar_contas(self) -> List[Conta]:
+    # Remove a conta do cliente pelo número e devolve a conta removida. Lança erro se o cliente não tiver essa conta
+    def remover_conta(self, numero: str) -> Conta:
+        numero = str(numero).strip()
+        for conta in self.contas:
+            if conta.numero == numero:
+                self.contas.remove(conta)
+                conta.cliente = None
+                return conta
+        raise OperacaoInvalidaError("Este cliente não tem uma conta com esse número.")
+
+    # Atualiza nome, telefone e email do cliente. O nome não pode ficar vazio e o CPF não muda
+    def atualizar_cadastro(self, nome: str, telefone: str, email: str) -> None:
+        nome = str(nome).strip()
+        if not nome:
+            raise OperacaoInvalidaError("O nome não pode ficar vazio.")
+        self.nome = nome
+        self.telefone = str(telefone).strip()
+        self.email = str(email).strip()
+
+    # Retorna uma cópia da lista de contas do cliente
+    def get_contas(self) -> List[Conta]:
         return list(self.contas)
 
-    # Método para calcular a soma dos saldos de todas as contas do cliente
+    # Mantido por compatibilidade: faz o mesmo que get_contas()
+    def listar_contas(self) -> List[Conta]:
+        return self.get_contas()
+
+    # Soma o saldo de todas as contas do cliente
     def saldo_total(self) -> float:
         return sum(conta.saldo for conta in self.contas)
 
-    # Método para converter os dados do objeto Cliente em um dicionário (para salvar em JSON)
+    # Converte o cliente em dicionário (para salvar em JSON). As contas vão dentro do cliente
+    # e o CPF sai formatado (529.982.247-25), como no arquivo do professor
     def to_dict(self) -> dict:
         return {
             "nome": self.nome,
-            "cpf": self.cpf,
-            "data_nascimento": self.data_nascimento,
-            "email": self.email,
+            "cpf": formatar_cpf(self.cpf),
             "telefone": self.telefone,
-            "endereco": self.endereco,
+            "email": self.email,
+            "contas": [conta.to_dict() for conta in self.contas],
         }
 
-    # Método estático para recriar um objeto Cliente a partir de um dicionário (lido do JSON)
+    # Recria um Cliente a partir de um dicionário (lido do JSON), junto com as contas dele
     @staticmethod
-    def from_dict(dados: dict) -> Cliente:
-        return Cliente(
+    def from_dict(dados: dict, agencia: Agencia = None) -> Cliente:
+        cliente = Cliente(
             nome=dados["nome"],
             cpf=dados["cpf"],
-            data_nascimento=dados.get("data_nascimento", ""),
             email=dados.get("email", ""),
             telefone=dados.get("telefone", ""),
-            endereco=dados.get("endereco", ""),
         )
+        # Recria cada conta e já liga a conta ao titular
+        for dados_conta in dados.get("contas", []):
+            conta = ContaFactory.from_dict(dados_conta, cliente=cliente, agencia=agencia)
+            cliente.adicionar_conta(conta)
+        return cliente

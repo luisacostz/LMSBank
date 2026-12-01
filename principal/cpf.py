@@ -21,6 +21,16 @@ def limpar_cpf(cpf):
     return cpf
 
 
+# Coloca a pontuação no CPF (52998224725 vira 529.982.247-25).
+# É o formato usado no JSON do professor.
+def formatar_cpf(cpf):
+    cpf = limpar_cpf(str(cpf))
+    # Se não tiver 11 números, devolve só os caracteres limpos, sem tentar formatar
+    if len(cpf) != 11 or not cpf.isdigit():
+        return cpf
+    return f"{cpf[:3]}.{cpf[3:6]}.{cpf[6:9]}-{cpf[9:]}"
+
+
 # Verifica se o CPF informado é válido
 def validar_cpf(cpf):
     # Primeiro, remove a pontuação do CPF
