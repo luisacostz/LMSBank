@@ -4,85 +4,96 @@ Descrição: Classe Abstrata Conta. Guarda o que é comum a todas as contas e de
 fluxo das operações. O que muda de um tipo para outro (saldo disponível e tipo)
 fica nas subclasses: ContaCorrente e ContaPoupanca.
 
-Padrão de projeto: TEMPLATE METHOD. O método sacar() define os passos (validar,
-conferir saldo, debitar) e chama saldo_disponivel(), que cada subclasse implementa.
+Padrão de projeto: TEMPLATE METHOD. O saque define os passos (validar, conferir
+saldo, debitar) e chama saldo_disponivel(), que cada subclasse implementa.
 '''
 
-from __future__ import annotations # para usar Conta como tipo de retorno de transferir() e from_dict()
-import math # para math.isfinite()
-from abc import ABC, abstractmethod # para criar classe abstrata
-from typing import TYPE_CHECKING # para evitar import circular
-from excecoes import OperacaoInvalidaError, SaldoInsuficienteError, ValorInvalidoError # para lançar exceções
+from __future__ import annotations
+import math
+from abc import ABC, abstractmethod
+from datetime import date
+from typing import TYPE_CHECKING, List
+from excecoes import OperacaoInvalidaError, SaldoInsuficienteError, ValorInvalidoError
+from transacao import (DEPOSITO, PIX_ENVIADO, PIX_RECEBIDO, SAQUE, Transacao)
 
-# Será usado apenas para type hinting, não para criar objetos. Evita import circular.
 if TYPE_CHECKING:
     from agencia import Agencia
     from cliente import Cliente
 
-# Classe abstrata Conta. Define o que é comum a todas as contas e o fluxo das operações.
+
 class Conta(ABC):
+    nome_json = ""
+
     def __init__(self, numero: str, saldo: float = 0.0,
                  cliente: Cliente = None, agencia: Agencia = None) -> None:
         self.numero = numero
         self.saldo = saldo
         self.cliente = cliente
         self.agencia = agencia
+        self.transacoes: List[Transacao] = []
 
-    # Métodos que não mudam de uma conta para outra (depositar, sacar, transferir, consultar_saldo)
-    # Depositar pede apenas validar o valor e somar ao saldo. O saque precisa conferir o saldo disponível.
+    def registrar_transacao(self, tipo: str, valor: float, data: date = None) -> Transacao:
+        transacao = Transacao(tipo, valor, data)
+        self.transacoes.append(transacao)
+        return transacao
+
     def depositar(self, valor: float) -> None:
-        self._validar_valor(valor)
-        self.saldo += valor
+        self._creditar(valor)
+        self.registrar_transacao(DEPOSITO, valor)
 
-    # O método sacar() chama saldo_disponivel(), que cada subclasse implementa.
-    # Sacar pede validar o valor, conferir o saldo disponível e subtrair do saldo.
     def sacar(self, valor: float) -> None:
-        # TEMPLATE METHOD: os passos são sempre estes, o saldo disponível varia.
+        self._debitar(valor)
+        self.registrar_transacao(SAQUE, valor)
+
+    def transferir(self, destino: Conta, valor: float) -> None:
+        if destino is None or destino is self:
+            raise OperacaoInvalidaError("Escolha uma conta de destino diferente da origem.")
+        self._debitar(valor)
+        destino._creditar(valor)
+        self.registrar_transacao(PIX_ENVIADO, valor)
+        destino.registrar_transacao(PIX_RECEBIDO, valor)
+
+    def get_saldo(self) -> float:
+        return self.saldo
+
+    def consultar_saldo(self) -> float:
+        return self.get_saldo()
+
+    def _debitar(self, valor: float) -> None:
         self._validar_valor(valor)
         disponivel = self.saldo_disponivel()
         if valor > disponivel:
             raise SaldoInsuficienteError(
                 f"Saldo insuficiente. Disponível: R$ {disponivel:.2f}."
             )
-        self.saldo -= valor
+        self.saldo = round(self.saldo - valor, 2)
 
-    # Transferir pede validar o valor, sacar da conta origem e depositar na conta destino.
-    def transferir(self, destino: Conta, valor: float) -> None:
-        if destino is None or destino is self:
-            raise OperacaoInvalidaError("Escolha uma conta de destino diferente da origem.")
-        # Se o saque falhar, a exceção sobe e o destino NÃO recebe nada.
-        self.sacar(valor)
-        destino.depositar(valor)
+    def _creditar(self, valor: float) -> None:
+        self._validar_valor(valor)
+        self.saldo = round(self.saldo + valor, 2)
 
-    # Consultar saldo apenas devolve o saldo atual (não precisa de validação).
-    def consultar_saldo(self) -> float:
-        return self.saldo
-
-    # O que muda de uma conta para outra (saldo disponível e tipo) fica nas subclasses: ContaCorrente e ContaPoupanca.
-    # Saldo disponível é o que a conta pode gastar agora (a corrente soma o cheque especial).
     @abstractmethod
     def saldo_disponivel(self) -> float:
         '''Quanto a conta pode gastar agora (a corrente soma o cheque especial).'''
 
-    # O tipo da conta é usado no JSON e na exibição para o usuário.
     @abstractmethod
     def tipo(self) -> str:
-        '''Nome do tipo: "corrente" ou "poupanca".'''
+        '''Nome do tipo para exibição: "corrente" ou "poupanca".'''
 
-    # Conversão para o JSON 
     def to_dict(self) -> dict:
-        # A conta guarda só o CPF do titular no JSON (não o objeto inteiro).
         return {
+            "tipo": self.nome_json,
             "numero": self.numero,
-            "cliente_cpf": self.cliente.cpf if self.cliente else None,
             "saldo": self.saldo,
-            "tipo": self.tipo(),
+            "agencia": getattr(self.agencia, "numero", None),
+            "transacoes": [t.to_dict() for t in self.transacoes],
         }
 
-    # Validar valor de depósito, saque ou transferência. Lança ValorInvalidoError se inválido.
+    def _carregar_transacoes(self, dados: dict) -> None:
+        self.transacoes = [Transacao.from_dict(t) for t in dados.get("transacoes", [])]
+
     @staticmethod
     def _validar_valor(valor) -> None:
-        # O valor deve ser um número positivo (não zero, não negativo, não infinito, não NaN, não booleano).
         if (isinstance(valor, bool)
                 or not isinstance(valor, (int, float))
                 or not math.isfinite(valor)
