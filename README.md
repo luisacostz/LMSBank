@@ -1,6 +1,6 @@
 # LMSBank
 
-Sistema bancário desenvolvido em Python para fins acadêmicos, com interface de console e interface web (Flask). Na Etapa 5 o projeto deixou de usar dicionários e passou a ser orientado a objetos, com padrões de projeto. Nesta versão o banco trabalha com o arquivo `dados_bancarios.json` do professor: 15 agências, 2.200 clientes, 2.927 contas e o histórico de transações de cada conta.
+Sistema bancário desenvolvido em Python para fins acadêmicos, com interface de console e interface web (Flask). Na Etapa 5 o projeto deixou de usar dicionários e passou a ser orientado a objetos, com padrões de projeto. Nesta versão o banco trabalha com o arquivo `dados_bancarios.json` do Professor Kalil Brito: 15 agências, 2.200 clientes, 2.927 contas e o histórico de transações de cada conta.
 
 **Autores:** Luísa Costa, Murilo Santana e Sarah Beatriz.
 
@@ -21,7 +21,7 @@ O diagrama completo está em `docs/modelo_classes.puml` (PlantUML).
 | `Dashboard` | Guarda os números do painel (contagens, saldo total, médio, maior e menor). |
 | `BancoError` e filhas | Exceções do banco: `ValorInvalidoError`, `SaldoInsuficienteError`, `OperacaoInvalidaError`, `TipoContaInvalidoError` e `CpfInvalidoError`. |
 
-A hierarquia é **Banco → Agência → Cliente → Conta → Transação**. Cada conta pertence a **um** cliente e cada cliente pertence a **uma** agência. O professor confirmou no Discord que vale a estrutura do JSON (15 agências), por isso o `Banco` guarda uma lista de agências.
+A hierarquia é **Banco → Agência → Cliente → Conta → Transação**. Cada conta pertence a **um** cliente e cada cliente pertence a **uma** agência. 
 
 ## Padrões de projeto
 
