@@ -364,3 +364,92 @@ table.ledger tbody tr:hover {
   font-size: 0.9rem;
   z-index: 1000;
 }
+
+/* ---------- Etapa 5: listas paginadas, filtros, extrato e ações ---------- */
+
+/* Caixa dos filtros das listagens (ocupa a largura toda) */
+.filtros-ficha {
+  max-width: 100%;
+  margin-bottom: 1.5rem;
+}
+
+/* Campos do filtro lado a lado, quebrando linha em telas pequenas */
+.filtros {
+  display: flex;
+  gap: 0.8rem;
+  align-items: flex-end;
+  flex-wrap: wrap;
+}
+
+.filtros .campo {
+  flex: 1;
+  min-width: 180px;
+  margin-bottom: 0;
+}
+
+/* Título de seção dentro das páginas (extrato, operações, relatório) */
+.titulo-secao {
+  color: var(--accent);
+  font-size: 1.25rem;
+  margin: 2rem 0 1rem;
+}
+
+/* Barra com os botões Anterior/Próxima das listas paginadas */
+.paginacao {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 1rem;
+  margin-top: 1.4rem;
+  color: var(--ink-soft);
+}
+
+/* Versão menor do botão, usada na paginação */
+.botao.pequeno {
+  padding: 0.35rem 0.9rem;
+  font-size: 0.9rem;
+}
+
+/* Coluna de ações das tabelas (Extrato, Atualizar, Remover) */
+td.acoes {
+  white-space: nowrap;
+  text-align: right;
+}
+
+td.acoes a,
+td.acoes form {
+  display: inline-block;
+  margin-left: 0.8rem;
+}
+
+/* Botão de remover com cara de link, em tom de alerta */
+.link-perigo {
+  background: none;
+  border: none;
+  padding: 0;
+  font-family: inherit;
+  font-size: inherit;
+  color: var(--brick);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* Cores do extrato: entrada em verde e saída em vermelho */
+td.entrada {
+  color: #2e7d32;
+}
+
+td.saida {
+  color: var(--brick);
+}
+
+/* Lista de chaves Pix na tela de extrato */
+.chaves-pix {
+  max-width: 100%;
+  margin-top: 1.5rem;
+}
+
+.chaves-pix ul {
+  margin: 0;
+  padding-left: 1.2rem;
+}
