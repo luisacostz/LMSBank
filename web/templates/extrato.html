@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block titulo %}Extrato da conta {{ conta.numero }} · LMS Bank{% endblock %}
+
+{% block conteudo %}
+<div class="page-head">
+  <div>
+    <h2>Extrato da conta {{ conta.numero }}</h2>
+    <p>
+      {{ 'Corrente' if eh_corrente else 'Poupança' }}
+      · Agência {{ conta.agencia.numero if conta.agencia else '-' }}
+      · Titular: {{ conta.cliente.nome if conta.cliente else '-' }}
+    </p>
+  </div>
+  <a class="botao secundario" href="{{ url_for('contas', agencia=conta.agencia.numero if conta.agencia else '') }}">Voltar às contas</a>
+</div>
+
+<div class="detalhe-saldos">
+  <div class="cartao-saldo">
+    <h3>Saldo atual</h3>
+    <p>R$ {{ "%.2f"|format(conta.get_saldo()) }}</p>
+  </div>
+  <div class="cartao-saldo">
+    <h3>Disponível para uso</h3>
+    <p>R$ {{ "%.2f"|format(conta.saldo_disponivel()) }}</p>
+  </div>
+  {% if eh_corrente %}
+  <div class="cartao-saldo">
+    <h3>Tarifa mensal</h3>
+    <p>R$ {{ "%.2f"|format(conta.tarifa_mensal) }}</p>
+  </div>
+  <div class="cartao-saldo">
+    <h3>Chaves Pix</h3>
+    <p>{{ conta.chaves_pix|length }}</p>
+  </div>
+  {% else %}
+  <div class="cartao-saldo">
+    <h3>Rendimento mensal</h3>
+    <p>{{ "%.2f"|format(conta.taxa_rendimento * 100) }}%</p>
+  </div>
+  {% endif %}
+</div>
+
+{% if eh_corrente and conta.chaves_pix %}
+<div class="form-ficha chaves-pix">
+  <h3>Chaves Pix cadastradas</h3>
+  <ul>
+    {% for chave in conta.chaves_pix %}
+    <li class="tabular">{{ chave }}</li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
+
+<h3 class="titulo-secao">Transações</h3>
+{% if transacoes %}
+<table class="ledger">
+  <thead>
+    <tr>
+      <th>Data</th>
+      <th>Tipo</th>
+      <th class="valor">Valor</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for transacao in transacoes %}
+    <tr>
+      <td class="tabular">{{ transacao.data|data_br }}</td>
+      <td>{{ transacao|tipo_transacao }}</td>
+      {% if transacao|eh_entrada %}
+      <td class="valor tabular entrada">+ R$ {{ "%.2f"|format(transacao.valor) }}</td>
+      {% else %}
+      <td class="valor tabular saida">- R$ {{ "%.2f"|format(transacao.valor) }}</td>
+      {% endif %}
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="vazio">Esta conta ainda não tem transações.</p>
+{% endif %}
+{% endblock %}

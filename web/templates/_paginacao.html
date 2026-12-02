@@ -1,0 +1,12 @@
+{# Botões de navegação das listagens paginadas. Recebe "pagina" (dados da paginação) e "filtros" (filtros ativos). #}
+{% if pagina.total_paginas > 1 %}
+<nav class="paginacao" aria-label="Paginação">
+  {% if pagina.pagina > 1 %}
+  <a class="botao secundario pequeno" href="{{ url_for(request.endpoint, pagina=pagina.pagina - 1, **filtros) }}">&laquo; Anterior</a>
+  {% endif %}
+  <span>Página {{ pagina.pagina }} de {{ pagina.total_paginas }}</span>
+  {% if pagina.pagina < pagina.total_paginas %}
+  <a class="botao secundario pequeno" href="{{ url_for(request.endpoint, pagina=pagina.pagina + 1, **filtros) }}">Próxima &raquo;</a>
+  {% endif %}
+</nav>
+{% endif %}

@@ -8,7 +8,7 @@
 
 {% if resultado_saldo %}
 <div class="form-ficha" style="max-width:100%; margin-bottom:1.8rem;">
-  <h3>Resultado da consulta — conta {{ resultado_saldo.numero }}</h3>
+  <h3>{{ resultado_saldo.titulo or 'Resultado da consulta' }} — conta {{ resultado_saldo.numero }}</h3>
   <p style="white-space:pre-line; margin:0;">{{ resultado_saldo.texto }}</p>
 </div>
 {% endif %}
@@ -65,6 +65,82 @@
       <input type="text" id="sal_numero" name="numero_conta" required>
     </div>
     <button class="botao" type="submit">Consultar</button>
+  </form>
+
+  <form class="form-ficha" method="post" action="{{ url_for('op_extrato') }}">
+    <h3>Extrato</h3>
+    <div class="campo">
+      <label for="ext_numero">Número da conta</label>
+      <input type="text" id="ext_numero" name="numero_conta" required>
+    </div>
+    <button class="botao" type="submit">Ver extrato</button>
+  </form>
+
+</div>
+
+<h3 class="titulo-secao">Conta corrente</h3>
+<div class="grade-operacoes">
+
+  <form class="form-ficha" method="post" action="{{ url_for('op_chave_pix') }}">
+    <h3>Cadastrar chave Pix</h3>
+    <div class="campo">
+      <label for="pix_numero">Número da conta</label>
+      <input type="text" id="pix_numero" name="numero_conta" required>
+    </div>
+    <div class="campo">
+      <label for="pix_chave">Chave Pix</label>
+      <input type="text" id="pix_chave" name="chave" required placeholder="e-mail, CPF ou telefone">
+      <small>Uma chave não pode ser cadastrada duas vezes na mesma conta.</small>
+    </div>
+    <button class="botao" type="submit">Cadastrar chave</button>
+  </form>
+
+  <form class="form-ficha" method="post" action="{{ url_for('op_tarifa') }}">
+    <h3>Cobrar tarifa mensal</h3>
+    <div class="campo">
+      <label for="tar_numero">Número da conta</label>
+      <input type="text" id="tar_numero" name="numero_conta" required>
+      <small>O valor da tarifa é o que está cadastrado na conta.</small>
+    </div>
+    <button class="botao" type="submit">Cobrar tarifa</button>
+  </form>
+
+</div>
+
+<h3 class="titulo-secao">Conta poupança</h3>
+<div class="grade-operacoes">
+
+  <form class="form-ficha" method="post" action="{{ url_for('op_rendimento') }}">
+    <h3>Aplicar rendimento</h3>
+    <div class="campo">
+      <label for="rend_numero">Número da conta</label>
+      <input type="text" id="rend_numero" name="numero_conta" required>
+      <small>Rende 1 mês a cada vez que é aplicado.</small>
+    </div>
+    <button class="botao" type="submit">Aplicar rendimento</button>
+  </form>
+
+  <form class="form-ficha" method="post" action="{{ url_for('op_projecao') }}">
+    <h3>Projeção de rendimento</h3>
+    <div class="campo">
+      <label for="proj_numero">Número da conta</label>
+      <input type="text" id="proj_numero" name="numero_conta" required>
+    </div>
+    <div class="campo">
+      <label for="proj_meses">Quantidade de meses</label>
+      <input type="number" id="proj_meses" name="meses" min="1" step="1" required>
+    </div>
+    <button class="botao" type="submit">Projetar</button>
+  </form>
+
+  <form class="form-ficha" method="post" action="{{ url_for('op_resgate') }}" onsubmit="return confirm('Retirar todo o saldo da poupança?');">
+    <h3>Resgate total</h3>
+    <div class="campo">
+      <label for="res_numero">Número da conta</label>
+      <input type="text" id="res_numero" name="numero_conta" required>
+      <small>Retira todo o saldo da poupança de uma vez.</small>
+    </div>
+    <button class="botao" type="submit">Resgatar tudo</button>
   </form>
 
 </div>

@@ -38,14 +38,33 @@
     <h3>Menor saldo</h3>
     <p>R$ {{ "%.2f"|format(dados.menor_saldo) }}{% if dados.menor_saldo_conta %} <small>| Conta {{ dados.menor_saldo_conta }}</small>{% endif %}</p>
   </div>
-  <div class="cartao-saldo">
-    <h3>Agência</h3>
-    <p>{% if agencia %}{{ agencia.numero_agencia }} <small>| {{ agencia.nome }}</small>{% else %}—{% endif %}</p>
-  </div>
-  <div class="cartao-saldo">
-    <h3>Montante da agência</h3>
-    <p>R$ {{ "%.2f"|format(agencia.montante_total() if agencia else 0) }}</p>
-  </div>
 </div>
 
+<h3 class="titulo-secao">Agências</h3>
+{% if agencias %}
+<table class="ledger">
+  <thead>
+    <tr>
+      <th>Número</th>
+      <th>Nome</th>
+      <th class="valor">Clientes</th>
+      <th class="valor">Contas</th>
+      <th class="valor">Montante</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for agencia in agencias %}
+    <tr>
+      <td class="tabular"><a href="{{ url_for('clientes', agencia=agencia.numero) }}">{{ agencia.numero }}</a></td>
+      <td>{{ agencia.nome }}</td>
+      <td class="valor tabular">{{ agencia.get_clientes()|length }}</td>
+      <td class="valor tabular">{{ agencia.listar_contas()|length }}</td>
+      <td class="valor tabular">R$ {{ "%.2f"|format(agencia.montante_total()) }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="vazio">Nenhuma agência cadastrada.</p>
+{% endif %}
 {% endblock %}

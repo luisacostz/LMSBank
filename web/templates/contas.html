@@ -6,25 +6,41 @@
   <div>
     <h2>Contas</h2>
     <p>
-      {% if somente_positivas %}
-        {{ contas|length }} de {{ total_contas }} conta(s) com saldo acima de R$ 0,00.
+      {% if filtros %}
+        {{ pagina.total }} de {{ total_contas }} conta(s) encontrada(s).
       {% else %}
-        {{ contas|length }} conta(s) cadastrada(s) no sistema.
+        {{ total_contas }} conta(s) cadastrada(s) no sistema.
       {% endif %}
     </p>
   </div>
   <a class="botao" href="{{ url_for('conta_novo') }}">+ Cadastrar conta</a>
 </div>
 
-<p style="margin: -0.6rem 0 1.4rem;">
-  {% if somente_positivas %}
-    <a href="{{ url_for('contas') }}">Mostrar todas as contas</a>
-  {% else %}
-    <a href="{{ url_for('contas', saldo='positivo') }}">Mostrar só contas com saldo positivo</a>
-  {% endif %}
-</p>
+<div class="form-ficha filtros-ficha">
+  <h3>Filtrar contas</h3>
+  <form method="get" action="{{ url_for('contas') }}" class="filtros">
+    <div class="campo">
+      <label for="agencia">Agência</label>
+      <select id="agencia" name="agencia">
+        <option value="">Todas as agências</option>
+        {% for agencia in agencias %}
+        <option value="{{ agencia.numero }}" {{ 'selected' if agencia.numero == agencia_buscada }}>{{ agencia.numero }} — {{ agencia.nome }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="campo">
+      <label for="saldo">Saldo</label>
+      <select id="saldo" name="saldo">
+        <option value="">Todos</option>
+        <option value="positivo" {{ 'selected' if somente_positivas }}>Somente saldo positivo</option>
+      </select>
+    </div>
+    <button class="botao" type="submit">Filtrar</button>
+    {% if filtros %}<a class="botao secundario" href="{{ url_for('contas') }}">Limpar</a>{% endif %}
+  </form>
+</div>
 
-{% if contas %}
+{% if pagina.itens %}
 <table class="ledger">
   <thead>
     <tr>
@@ -33,21 +49,29 @@
       <th>Tipo</th>
       <th>Titular</th>
       <th class="valor">Saldo</th>
+      <th></th>
     </tr>
   </thead>
   <tbody>
-    {% for conta in contas %}
+    {% for conta in pagina.itens %}
     <tr>
       <td class="tabular">{{ conta.numero }}</td>
-      <td class="tabular">{{ conta.agencia.numero_agencia if conta.agencia else '-' }}</td>
+      <td class="tabular">{{ conta.agencia.numero if conta.agencia else '-' }}</td>
       <td>{{ 'Poupança' if conta.tipo() == 'poupanca' else 'Corrente' }}</td>
       <td>{{ conta.cliente.nome if conta.cliente else '-' }}</td>
       <td class="valor tabular">R$ {{ "%.2f"|format(conta.saldo) }}</td>
+      <td class="acoes">
+        <a href="{{ url_for('conta_extrato', numero=conta.numero) }}">Extrato</a>
+        <form method="post" action="{{ url_for('conta_remover', numero=conta.numero) }}" onsubmit="return confirm('Remover a conta {{ conta.numero }}? Essa ação não pode ser desfeita.');">
+          <button type="submit" class="link-perigo">Remover</button>
+        </form>
+      </td>
     </tr>
     {% endfor %}
   </tbody>
 </table>
+{% include "_paginacao.html" %}
 {% else %}
-<p class="vazio">{{ 'Nenhuma conta com saldo positivo no momento.' if somente_positivas else 'Nenhuma conta cadastrada ainda.' }}</p>
+<p class="vazio">{{ 'Nenhuma conta encontrada com esses filtros.' if filtros else 'Nenhuma conta cadastrada ainda.' }}</p>
 {% endif %}
 {% endblock %}

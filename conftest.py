@@ -6,6 +6,7 @@ encontrar os módulos, não importa de onde o pytest for chamado.
 
 # Importa módulos do sistema e o pytest para configuração de caminhos e fixtures
 import os
+import shutil
 import sys
 
 import pytest
@@ -16,6 +17,9 @@ raiz = os.path.dirname(os.path.abspath(__file__))
 for pasta in reversed([raiz, os.path.join(raiz, "principal"), os.path.join(raiz, "web")]):
     if pasta not in sys.path:
         sys.path.insert(0, pasta)
+
+# Caminho do arquivo de dados do professor (fica na raiz do projeto)
+CAMINHO_DADOS_REAIS = os.path.join(raiz, "dados_bancarios.json")
 
 
 # Fixture executada automaticamente antes e depois de cada teste para limpar a instância Singleton do Banco
@@ -34,10 +38,8 @@ def cliente_exemplo():
     return Cliente(
         nome="Alice Barreto Costa",
         cpf="529.982.247-25",
-        data_nascimento="1995-05-15",
         email="abc@gmail.com",
         telefone="79999123456",
-        endereco="Rua Secundária, 456. Bairro, Aracaju, Sergipe.",
     )
 
 
@@ -46,8 +48,18 @@ def cliente_exemplo():
 def agencia_exemplo():
     from agencia import Agencia
     return Agencia(
-        numero_agencia="0001",
+        numero="0001",
         nome="Sede",
-        telefone="1111-2222",
         endereco="Rua Principal, 123. Centro, Aracaju, Sergipe.",
     )
+
+
+# Fixture que copia o JSON do professor para uma pasta temporária.
+# Os testes usam a cópia, porque Banco.encerrar() sobrescreve o arquivo que recebe.
+@pytest.fixture
+def copia_dados_reais(tmp_path):
+    if not os.path.exists(CAMINHO_DADOS_REAIS):
+        pytest.skip("dados_bancarios.json não está na raiz do projeto.")
+    destino = tmp_path / "dados_bancarios.json"
+    shutil.copyfile(CAMINHO_DADOS_REAIS, destino)
+    return str(destino)
