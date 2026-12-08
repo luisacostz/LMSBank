@@ -1,46 +1,43 @@
 """
 Módulo: main.py
+Autores: Luísa Costa, Sarah Beatriz e Murilo Santana
 Descrição: Ponto de entrada da aplicação via console, gerenciando o menu interativo, entrada de dados e chamadas às operações do banco.
 """
 
 from banco import Banco
 from cliente import Cliente
+from conta import Conta, formatar_moeda
 from conta_corrente import ContaCorrente
 from conta_factory import ContaFactory
 from conta_poupanca import ContaPoupanca
 from cpf import formatar_cpf, limpar_cpf, validar_cpf
-from excecoes import BancoError, OperacaoInvalidaError, ValorInvalidoError
 from menu import menu
-# Importa as constantes das transações para saber quais movimentos são entrada (+) e saída (-)
-from transacao import DEPOSITO, PIX_RECEBIDO, RENDIMENTO
 
-# Mapeia as opções numéricas do console para os tipos internos de conta e seus nomes de exibição
 TIPOS_CONTA = {"1": "corrente", "2": "poupanca"}
 NOMES_TIPO = {"corrente": "Corrente", "poupanca": "Poupança"}
-# Transações que aumentam o saldo (aparecem com + no extrato)
-ENTRADAS = (DEPOSITO, RENDIMENTO, PIX_RECEBIDO)
-# Quantas contas aparecem nas listagens muito grandes (o resto vira só uma contagem)
 LIMITE_LISTAGEM = 20
 
 
-# Junta as contas de todas as agências em uma lista só
+# Função para juntar as contas de todas as agências em uma lista só
 def todas_contas(banco):
     return [conta for agencia in banco.agencias for conta in agencia.listar_contas()]
 
 
-# Busca uma agência pelo número ou lança erro caso não exista
+# Função para buscar uma agência pelo número
 def obter_agencia(banco, numero):
     numero = str(numero).strip()
     for agencia in banco.agencias:
         if agencia.numero == numero:
             return agencia
-    raise OperacaoInvalidaError("Agência não encontrada.")
+    print("Agência não encontrada.")
+    return None
 
 
-# Mostra as agências e pede o número de uma. Se o banco tiver só uma, usa ela direto
+# Função para exibir as agências disponíveis e ler a escolha do usuário
 def escolher_agencia(banco):
     if not banco.agencias:
-        raise OperacaoInvalidaError("O banco não tem agência cadastrada.")
+        print("O banco não tem agência cadastrada.")
+        return None
     if len(banco.agencias) == 1:
         return banco.agencias[0]
     print("\nAgências disponíveis:")
@@ -49,57 +46,67 @@ def escolher_agencia(banco):
     return obter_agencia(banco, input("Número da agência: "))
 
 
-# Busca um cliente pelo CPF ou lança erro caso não exista
+# Função para buscar um cliente pelo CPF
 def obter_cliente(banco, cpf):
     cliente = banco.procurar_cliente(cpf)
     if cliente is None:
-        raise OperacaoInvalidaError("Cliente não encontrado.")
+        print("Cliente não encontrado.")
+        return None
     return cliente
 
 
-# Busca uma conta pelo número ou lança erro caso não exista
+# Função para buscar uma conta pelo número
 def obter_conta(banco, numero):
     conta = banco.procurar_conta(numero)
     if conta is None:
-        raise OperacaoInvalidaError("Conta não encontrada.")
+        print("Conta não encontrada.")
+        return None
     return conta
 
 
-# Busca uma conta pelo número e confere se é corrente (extrato, Pix e tarifa só existem nela)
+# Função para buscar uma conta e verificar se é conta corrente
 def obter_conta_corrente(banco, numero):
     conta = obter_conta(banco, numero)
+    if conta is None:
+        return None
     if not isinstance(conta, ContaCorrente):
-        raise OperacaoInvalidaError("Esta operação só existe para conta corrente.")
+        print("Esta operação só existe para conta corrente.")
+        return None
     return conta
 
 
-# Busca uma conta pelo número e confere se é poupança (rendimento, projeção e resgate só existem nela)
+# Função para buscar uma conta e verificar se é conta poupança
 def obter_conta_poupanca(banco, numero):
     conta = obter_conta(banco, numero)
+    if conta is None:
+        return None
     if not isinstance(conta, ContaPoupanca):
-        raise OperacaoInvalidaError("Esta operação só existe para conta poupança.")
+        print("Esta operação só existe para conta poupança.")
+        return None
     return conta
 
 
-# Lê um valor monetário do teclado e converte para float
+# Função para ler um valor monetário do teclado e converter para float
 def ler_valor(rotulo):
     texto = input(rotulo).strip().replace(",", ".")
     try:
         return float(texto)
     except ValueError:
-        raise ValorInvalidoError("Valor inválido! Digite apenas números.")
+        print("Valor inválido! Digite apenas números.")
+        return None
 
 
-# Lê um número inteiro do teclado (usado na quantidade de meses da projeção)
+# Função para ler um número inteiro do teclado
 def ler_inteiro(rotulo):
     texto = input(rotulo).strip()
     try:
         return int(texto)
     except ValueError:
-        raise ValorInvalidoError("Digite um número inteiro.")
+        print("Digite um número inteiro.")
+        return None
 
 
-# Exibe no console os dados completos de um cliente
+# Função para exibir no console os dados de um cliente
 def exibir_cliente(cliente):
     agencia = cliente.agencia.numero if cliente.agencia else "-"
     print(f"Nome: {cliente.nome}")
@@ -108,27 +115,22 @@ def exibir_cliente(cliente):
     print(f"Telefone: {cliente.telefone}")
     print(f"Agência: {agencia}")
     print(f"Contas: {len(cliente.contas)}")
-    print(f"Saldo total: R$ {cliente.saldo_total():.2f}")
+    print(f"Saldo total: {formatar_moeda(cliente.saldo_total())}")
 
 
-# Exibe no console o resumo de uma conta
+# Função para exibir no console o resumo de uma conta
 def exibir_conta(conta):
     titular = conta.cliente.nome if conta.cliente else "-"
     agencia = conta.agencia.numero if conta.agencia else "-"
     tipo = NOMES_TIPO.get(conta.tipo(), conta.tipo())
-    print(f"Conta {conta.numero} | {tipo} | Agência: {agencia} | Titular: {titular} | Saldo: R$ {conta.get_saldo():.2f}")
+    print(f"Conta {conta.numero} | {tipo} | Agência: {agencia} | Titular: {titular} | Saldo: {formatar_moeda(conta.get_saldo())}")
 
 
-# Exibe uma linha do extrato: data, tipo e valor (+ entrada, - saída)
-def exibir_transacao(transacao):
-    sinal = "+" if transacao.tipo in ENTRADAS else "-"
-    data = transacao.data.strftime("%d/%m/%Y")
-    print(f"{data} | {transacao.tipo:<12} | {sinal} R$ {transacao.valor:.2f}")
-
-
-# Escolhe a agência, solicita os dados, valida o CPF e cadastra um novo cliente nela
+# Função para cadastrar um novo cliente em uma agência
 def cadastrar_cliente(banco):
     agencia = escolher_agencia(banco)
+    if agencia is None:
+        return
     cpf = limpar_cpf(input("CPF do cliente: "))
     if not validar_cpf(cpf):
         print("CPF inválido! Precisa ter 11 números e os 2 últimos dígitos (verificadores) corretos.")
@@ -144,30 +146,36 @@ def cadastrar_cliente(banco):
     print(f"Cliente cadastrado com sucesso na agência {agencia.numero}!")
 
 
-# Lista os clientes de uma agência escolhida
+# Função para listar os clientes de uma agência
 def listar_clientes(banco):
     agencia = escolher_agencia(banco)
+    if agencia is None:
+        return
     clientes = agencia.get_clientes()
     if not clientes:
         print("\nNenhum cliente cadastrado nesta agência.")
         return
     print(f"\n--- CLIENTES DA AGENCIA {agencia.numero} ---")
     for cliente in clientes:
-        print(f"{cliente.nome} | CPF: {formatar_cpf(cliente.cpf)} | Contas: {len(cliente.contas)} | Saldo total: R$ {cliente.saldo_total():.2f}")
+        print(f"{cliente.nome} | CPF: {formatar_cpf(cliente.cpf)} | Contas: {len(cliente.contas)} | Saldo total: {formatar_moeda(cliente.saldo_total())}")
 
 
-# Consulta e exibe os dados de um cliente a partir do CPF
+# Função para consultar os dados de um cliente pelo CPF
 def procurar_cliente(banco):
     cpf = limpar_cpf(input("CPF do cliente: "))
     cliente = obter_cliente(banco, cpf)
+    if cliente is None:
+        return
     print("\nDados:")
     exibir_cliente(cliente)
 
 
-# Atualiza nome, telefone e email de um cliente. Se o campo ficar em branco, mantém o valor atual
+# Função para atualizar nome, telefone e email de um cliente
 def atualizar_cadastro(banco):
     cpf = limpar_cpf(input("CPF do cliente: "))
     cliente = obter_cliente(banco, cpf)
+    if cliente is None:
+        return
     print("\nDeixe em branco para manter o valor atual.")
     nome = input(f"Nome [{cliente.nome}]: ").strip() or cliente.nome
     telefone = input(f"Telefone [{cliente.telefone}]: ").strip() or cliente.telefone
@@ -176,7 +184,7 @@ def atualizar_cadastro(banco):
     print("Cadastro atualizado com sucesso!")
 
 
-# Lista todas as agências com a quantidade de clientes e de contas de cada uma
+# Função para listar todas as agências cadastradas
 def listar_agencias(banco):
     if not banco.agencias:
         print("\nNenhuma agência cadastrada.")
@@ -186,21 +194,25 @@ def listar_agencias(banco):
         print(f"{agencia.numero} | {agencia.nome} | {agencia.endereco} | Clientes: {len(agencia.get_clientes())} | Contas: {len(agencia.listar_contas())}")
 
 
-# Exibe os dados e o montante total de uma agência escolhida
+# Função para exibir os dados e o montante total de uma agência
 def ver_agencia(banco):
     agencia = escolher_agencia(banco)
+    if agencia is None:
+        return
     print("\nDados:")
     print(f"Numero: {agencia.numero}")
     print(f"Nome: {agencia.nome}")
     print(f"Endereco: {agencia.endereco}")
     print(f"Clientes: {len(agencia.get_clientes())}")
     print(f"Contas: {len(agencia.listar_contas())}")
-    print(f"Montante total: R$ {agencia.montante_total():.2f}")
+    print(f"Montante total: {formatar_moeda(agencia.montante_total())}")
 
 
-# Escolhe a agência e cria uma nova conta (Corrente ou Poupança) para um cliente que pertença a ela
+# Função para cadastrar uma nova conta corrente ou poupança
 def cadastrar_conta(banco):
     agencia = escolher_agencia(banco)
+    if agencia is None:
+        return
     numero = input("Numero da conta: ").strip()
     if numero == "":
         print("Número da conta inválido.")
@@ -210,9 +222,11 @@ def cadastrar_conta(banco):
         return
     cpf = limpar_cpf(input("CPF do titular: "))
     cliente = obter_cliente(banco, cpf)
-    # A conta só pode ser aberta na agência em que o cliente está cadastrado
+    if cliente is None:
+        return
     if cliente not in agencia.get_clientes():
-        raise OperacaoInvalidaError(f"Este cliente não pertence à agência {agencia.numero}.")
+        print(f"Este cliente não pertence à agência {agencia.numero}.")
+        return
     print("\nTipos de conta disponíveis:")
     print("1 - Corrente")
     print("2 - Poupança")
@@ -225,9 +239,11 @@ def cadastrar_conta(banco):
     print(f"Conta {NOMES_TIPO[tipo]} cadastrada com sucesso!")
 
 
-# Lista as contas de uma agência escolhida
+# Função para listar as contas de uma agência
 def listar_contas(banco):
     agencia = escolher_agencia(banco)
+    if agencia is None:
+        return
     contas = agencia.listar_contas()
     if not contas:
         print("\nNenhuma conta cadastrada nesta agência.")
@@ -237,16 +253,20 @@ def listar_contas(banco):
         exibir_conta(conta)
 
 
-# Busca e exibe uma conta específica pelo número
+# Função para buscar e exibir uma conta pelo número
 def procurar_conta(banco):
     conta = obter_conta(banco, input("Numero da conta: ").strip())
+    if conta is None:
+        return
     exibir_conta(conta)
 
 
-# Lista todas as contas pertencentes a um determinado CPF
+# Função para listar todas as contas de um cliente pelo CPF
 def procurar_contas_por_cpf(banco):
     cpf = limpar_cpf(input("CPF do titular: "))
     cliente = obter_cliente(banco, cpf)
+    if cliente is None:
+        return
     contas = cliente.get_contas()
     if not contas:
         print("\nNenhuma conta encontrada para este CPF.")
@@ -255,11 +275,14 @@ def procurar_contas_por_cpf(banco):
         exibir_conta(conta)
 
 
-# Remove uma conta do titular, depois de pedir confirmação
+# Função para remover uma conta após confirmação do usuário
 def remover_conta(banco):
     conta = obter_conta(banco, input("Numero da conta: ").strip())
+    if conta is None:
+        return
     if conta.cliente is None:
-        raise OperacaoInvalidaError("Esta conta não tem titular.")
+        print("Esta conta não tem titular.")
+        return
     exibir_conta(conta)
     if input("Confirma a remoção da conta? (s/n): ").strip().lower() != "s":
         print("Remoção cancelada.")
@@ -268,98 +291,145 @@ def remover_conta(banco):
     print("Conta removida com sucesso!")
 
 
-# Exibe o saldo atual e o saldo disponível (considerando o limite) de uma conta
+# Função para consultar o saldo atual e o disponível de uma conta
 def consultar_saldo(banco):
     conta = obter_conta(banco, input("Numero da conta: ").strip())
-    print(f"\nSaldo: R$ {conta.get_saldo():.2f}")
-    print(f"Disponível para uso: R$ {conta.saldo_disponivel():.2f}")
+    if conta is None:
+        return
+    print(f"\nSaldo: {formatar_moeda(conta.get_saldo())}")
+    print(f"Disponível para uso: {formatar_moeda(conta.saldo_disponivel())}")
 
 
-# Realiza um depósito na conta informada
+# Função para realizar um depósito em uma conta
 def depositar(banco):
     conta = obter_conta(banco, input("Numero da conta: ").strip())
-    conta.depositar(ler_valor("Valor do deposito: "))
-    print(f"Depósito realizado. Saldo atual: R$ {conta.saldo:.2f}")
+    if conta is None:
+        return
+    valor = ler_valor("Valor do deposito: ")
+    if valor is None:
+        return
+    if not Conta.valor_valido(valor):
+        print("Valor inválido! Digite um valor maior que zero.")
+        return
+    conta.depositar(valor)
+    print(f"Depósito realizado. Saldo atual: {formatar_moeda(conta.saldo)}")
 
 
-# Realiza um saque na conta informada
+# Função para realizar um saque em uma conta
 def sacar(banco):
     conta = obter_conta(banco, input("Numero da conta: ").strip())
-    conta.sacar(ler_valor("Valor do saque: "))
-    print(f"Saque realizado. Saldo atual: R$ {conta.saldo:.2f}")
+    if conta is None:
+        return
+    valor = ler_valor("Valor do saque: ")
+    if valor is None:
+        return
+    if conta.sacar(valor):
+        print(f"Saque realizado. Saldo atual: {formatar_moeda(conta.saldo)}")
+    else:
+        print("Saque não realizado: valor inválido ou saldo insuficiente.")
 
 
-# Realiza uma transferência entre duas contas
+# Função para realizar uma transferência entre duas contas
 def transferir(banco):
     origem = obter_conta(banco, input("Numero da conta de origem: ").strip())
+    if origem is None:
+        return
     destino = obter_conta(banco, input("Numero da conta destino: ").strip())
-    origem.transferir(destino, ler_valor("Valor da transferencia: "))
-    print(f"Transferência realizada. Saldo atual da origem: R$ {origem.saldo:.2f}")
+    if destino is None:
+        return
+    valor = ler_valor("Valor da transferencia: ")
+    if valor is None:
+        return
+    if origem.transferir(destino, valor):
+        print(f"Transferência realizada. Saldo atual da origem: {formatar_moeda(origem.saldo)}")
+    else:
+        print("Transferência não realizada: confira as contas, o valor e o saldo.")
 
 
-# Exibe o extrato (lista de transações) de uma conta corrente
+# Função para exibir o extrato de uma conta corrente
 def extrato(banco):
     conta = obter_conta_corrente(banco, input("Numero da conta: ").strip())
-    transacoes = conta.emitir_extrato()
-    print(f"\n--- EXTRATO DA CONTA {conta.numero} ---")
-    if not transacoes:
-        print("Nenhuma transação registrada.")
-    for transacao in transacoes:
-        exibir_transacao(transacao)
-    print(f"Saldo atual: R$ {conta.saldo:.2f}")
+    if conta is None:
+        return
+    conta.emitir_extrato()
 
 
-# Cadastra uma chave Pix em uma conta corrente
+# Função para cadastrar uma chave Pix em uma conta corrente
 def cadastrar_chave_pix(banco):
     conta = obter_conta_corrente(banco, input("Numero da conta: ").strip())
-    conta.cadastrar_chave_pix(input("Chave Pix: "))
-    print("Chave Pix cadastrada com sucesso!")
+    if conta is None:
+        return
+    if conta.cadastrar_chave_pix(input("Chave Pix: ")):
+        print("Chave Pix cadastrada com sucesso!")
+    else:
+        print("Chave Pix não cadastrada: está vazia ou já existe nesta conta.")
 
 
-# Cobra a tarifa mensal de uma conta corrente
+# Função para cobrar a tarifa mensal de uma conta corrente
 def cobrar_tarifa(banco):
     conta = obter_conta_corrente(banco, input("Numero da conta: ").strip())
-    valor = conta.cobrar_tarifa_mensal()
-    if valor == 0:
+    if conta is None:
+        return
+    if conta.tarifa_mensal <= 0:
         print("Esta conta é isenta de tarifa mensal.")
         return
-    print(f"Tarifa de R$ {valor:.2f} cobrada. Saldo atual: R$ {conta.saldo:.2f}")
+    if conta.tarifa_mensal > conta.saldo_disponivel():
+        print("Saldo insuficiente para cobrar a tarifa.")
+        return
+    conta.cobrar_tarifa_mensal()
+    print(f"Tarifa de {formatar_moeda(conta.tarifa_mensal)} cobrada. Saldo atual: {formatar_moeda(conta.saldo)}")
 
 
-# Aplica 1 mês de rendimento em uma conta poupança (o rendimento agora é manual)
+# Função para aplicar 1 mês de rendimento em uma conta poupança
 def aplicar_rendimento(banco):
     conta = obter_conta_poupanca(banco, input("Numero da conta: ").strip())
-    ganho = conta.aplicar_rendimento()
-    if ganho == 0:
+    if conta is None:
+        return
+    saldo_antes = conta.saldo
+    conta.aplicar_rendimento()
+    ganho = conta.saldo - saldo_antes
+    if ganho <= 0:
         print("Não há saldo para render.")
         return
-    print(f"Rendimento de R$ {ganho:.2f} aplicado. Saldo atual: R$ {conta.saldo:.2f}")
+    print(f"Rendimento de {formatar_moeda(ganho)} aplicado. Saldo atual: {formatar_moeda(conta.saldo)}")
 
 
-# Mostra quanto uma poupança renderia em N meses, sem alterar o saldo
+# Função para calcular a projeção de rendimento de uma conta poupança
 def projecao_rendimento(banco):
     conta = obter_conta_poupanca(banco, input("Numero da conta: ").strip())
+    if conta is None:
+        return
     meses = ler_inteiro("Quantidade de meses: ")
+    if meses is None:
+        return
+    if meses < 1:
+        print("A quantidade de meses deve ser maior que zero.")
+        return
     ganho = conta.consultar_projecao_rendimento(meses)
-    print(f"Rendimento projetado em {meses} mês(es): R$ {ganho:.2f}")
-    print(f"Saldo projetado: R$ {conta.saldo + ganho:.2f}")
+    print(f"Rendimento projetado em {meses} mês(es): {formatar_moeda(ganho)}")
+    print(f"Saldo projetado: {formatar_moeda(conta.saldo + ganho)}")
 
 
-# Saca todo o saldo de uma conta poupança
+# Função para realizar o resgate total de uma conta poupança
 def resgate_total(banco):
     conta = obter_conta_poupanca(banco, input("Numero da conta: ").strip())
+    if conta is None:
+        return
     valor = conta.resgate_total()
-    print(f"Resgate de R$ {valor:.2f} realizado. Saldo atual: R$ {conta.saldo:.2f}")
+    if valor == 0:
+        print("Não há saldo para resgatar.")
+        return
+    print(f"Resgate de {formatar_moeda(valor)} realizado. Saldo atual: {formatar_moeda(conta.saldo)}")
 
 
-# Exibe o montante financeiro total do banco (soma de todas as agências)
+# Função para exibir o montante financeiro total do banco
 def montante_total(banco):
     total = sum(agencia.montante_total() for agencia in banco.agencias)
     print("\n--- RELATORIO DO BANCO ---")
-    print(f"\nO montante total do banco é: R$ {total:.2f}\n")
+    print(f"\nO montante total do banco é: {formatar_moeda(total)}\n")
 
 
-# Filtra e exibe as contas com saldo positivo (mostra só as primeiras e o total)
+# Função para listar as contas com saldo positivo
 def contas_saldo_positivo(banco):
     positivas = list(filter(lambda conta: conta.saldo > 0, todas_contas(banco)))
     print("\n--- CONTAS COM SALDO POSITIVO ---")
@@ -372,25 +442,25 @@ def contas_saldo_positivo(banco):
     print()
 
 
-# Exibe a conta com o maior saldo do banco
+# Função para exibir a conta com maior saldo no banco
 def conta_maior_saldo(banco):
     conta = max(todas_contas(banco), key=lambda c: c.saldo, default=None)
     if conta is None:
         print("\nNenhuma conta cadastrada.\n")
         return
-    print(f"\nMaior saldo: conta {conta.numero} com R$ {conta.saldo:.2f}\n")
+    print(f"\nMaior saldo: conta {conta.numero} com {formatar_moeda(conta.saldo)}\n")
 
 
-# Exibe a conta com o menor saldo do banco
+# Função para exibir a conta com menor saldo no banco
 def conta_menor_saldo(banco):
     conta = min(todas_contas(banco), key=lambda c: c.saldo, default=None)
     if conta is None:
         print("\nNenhuma conta cadastrada.\n")
         return
-    print(f"\nMenor saldo: conta {conta.numero} com R$ {conta.saldo:.2f}\n")
+    print(f"\nMenor saldo: conta {conta.numero} com {formatar_moeda(conta.saldo)}\n")
 
 
-# Exibe o painel geral (Dashboard) com os indicadores consolidados do banco
+# Função para exibir o painel geral (Dashboard) do banco
 def mostrar_dashboard(banco):
     dados = banco.montar_dashboard()
     maior_conta = dados.maior_saldo_conta or "-"
@@ -399,14 +469,13 @@ def mostrar_dashboard(banco):
     print(f"Número de clientes: {dados.num_clientes}")
     print(f"Número de agências: {dados.num_agencias}")
     print(f"Número de contas:   {dados.num_contas}")
-    print(f"Saldo total:        R$ {dados.saldo_total:.2f}")
-    print(f"Saldo médio:        R$ {dados.saldo_medio:.2f}")
-    print(f"Maior saldo:        R$ {dados.maior_saldo:.2f} (conta {maior_conta})")
-    print(f"Menor saldo:        R$ {dados.menor_saldo:.2f} (conta {menor_conta})")
+    print(f"Saldo total:        {formatar_moeda(dados.saldo_total)}")
+    print(f"Saldo médio:        {formatar_moeda(dados.saldo_medio)}")
+    print(f"Maior saldo:        {formatar_moeda(dados.maior_saldo)} (conta {maior_conta})")
+    print(f"Menor saldo:        {formatar_moeda(dados.menor_saldo)} (conta {menor_conta})")
     print("==============================\n")
 
 
-# Dicionário que associa cada opção do menu à sua respectiva função
 ACOES = {
     "1": cadastrar_cliente,
     "2": listar_clientes,
@@ -452,14 +521,10 @@ def main():
             if acao is None:
                 print("\nOpção inválida! Tente novamente.")
                 continue
-            try:
-                acao(banco)
-            except BancoError as erro:
-                print(f"\n{erro}")
+            acao(banco)
     finally:
         banco.encerrar()
 
 
-# Executa a aplicação apenas quando o arquivo é rodado diretamente
 if __name__ == "__main__":
     main()
