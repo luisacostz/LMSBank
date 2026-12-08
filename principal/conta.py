@@ -1,108 +1,113 @@
-'''
+"""
 Módulo: conta.py
-Descrição: Classe Abstrata Conta. Guarda o que é comum a todas as contas e define o
-fluxo das operações. O que muda de um tipo para outro (saldo disponível e tipo)
-fica nas subclasses: ContaCorrente e ContaPoupanca.
+Autores: Luísa Costa, Sarah Beatriz e Murilo Santana
+Descrição: Classe abstrata Conta. Guarda o que é comum a todas as contas (número, saldo,
+titular, agência e transações). O que muda de um tipo para outro fica nas subclasses.
+"""
 
-Padrão de projeto: TEMPLATE METHOD. O saque define os passos (validar, conferir
-saldo, debitar) e chama saldo_disponivel(), que cada subclasse implementa.
-'''
-
-from __future__ import annotations
 import math
 from abc import ABC, abstractmethod
-from datetime import date
-from typing import TYPE_CHECKING, List
-from excecoes import OperacaoInvalidaError, SaldoInsuficienteError, ValorInvalidoError
-from transacao import (DEPOSITO, PIX_ENVIADO, PIX_RECEBIDO, SAQUE, Transacao)
-
-if TYPE_CHECKING:
-    from agencia import Agencia
-    from cliente import Cliente
+from transacao import (DEPOSITO, PIX_ENVIADO, PIX_RECEBIDO, TRANSFERENCIA_ENVIADA,
+                       TRANSFERENCIA_RECEBIDA, Transacao)
 
 
-# Classe abstrata Conta. Define o que é comum a todas as contas e o fluxo das operações.
+# Função para formatar um valor no padrão brasileiro (ex: 1234.5 -> R$ 1234,50)
+def formatar_moeda(valor):
+    return f"R$ {valor:.2f}".replace(".", ",")
+
+
+# Classe abstrata Conta
 class Conta(ABC):
-    # Nome do tipo usado no JSON ("ContaCorrente" ou "ContaPoupanca"). Cada subclasse define o seu.
     nome_json = ""
 
-    # Método construtor: guarda número, saldo, titular, agência e a lista de transações
-    def __init__(self, numero: str, saldo: float = 0.0,
-                 cliente: Cliente = None, agencia: Agencia = None) -> None:
+    # Método construtor da conta
+    def __init__(self, numero, saldo=0.0, cliente=None, agencia=None):
         self.numero = numero
         self.saldo = saldo
         self.cliente = cliente
         self.agencia = agencia
-        # Histórico de movimentações da conta (é o que aparece no extrato)
-        self.transacoes: List[Transacao] = []
+        self.transacoes = []
 
-    # Cria uma Transacao e guarda no histórico da conta
-    def registrar_transacao(self, tipo: str, valor: float, data: date = None) -> Transacao:
-        transacao = Transacao(tipo, valor, data)
+    # Método para registrar uma transação no histórico da conta
+    def registrar_transacao(self, tipo, valor, data=None, contraparte=""):
+        transacao = Transacao(tipo, valor, data, contraparte)
         self.transacoes.append(transacao)
         return transacao
 
-    # Depositar pede validar o valor, somar ao saldo e registrar um DEPOSITO.
-    def depositar(self, valor: float) -> None:
+    # Método para depositar um valor na conta
+    def depositar(self, valor):
+        if not self.valor_valido(valor):
+            return
         self._creditar(valor)
         self.registrar_transacao(DEPOSITO, valor)
 
-    # Sacar pede validar o valor, conferir o saldo disponível, subtrair do saldo e registrar um SAQUE.
-    def sacar(self, valor: float) -> None:
-        self._debitar(valor)
-        self.registrar_transacao(SAQUE, valor)
+    # Método abstrato para sacar da conta (implementado nas subclasses)
+    @abstractmethod
+    def sacar(self, valor):
+        pass
 
-    # Transferir tira da conta origem e coloca na conta destino.
-    # Registra PIX_ENVIADO na origem e PIX_RECEBIDO no destino (não registra saque nem depósito).
-    def transferir(self, destino: Conta, valor: float) -> None:
+    # Método para transferir valor entre contas (Pix ou transferência comum)
+    def transferir(self, destino, valor, pix=False):
         if destino is None or destino is self:
-            raise OperacaoInvalidaError("Escolha uma conta de destino diferente da origem.")
-        # Se o débito falhar, a exceção sobe e o destino NÃO recebe nada.
-        self._debitar(valor)
-        destino._creditar(valor)
-        self.registrar_transacao(PIX_ENVIADO, valor)
-        destino.registrar_transacao(PIX_RECEBIDO, valor)
+            return False
+        if not self.sacar(valor):
+            return False
 
-    # Devolve o saldo atual da conta (não precisa de validação).
-    def get_saldo(self) -> float:
+        tipo_enviado = TRANSFERENCIA_ENVIADA
+        tipo_recebido = TRANSFERENCIA_RECEBIDA
+        if pix:
+            tipo_enviado = PIX_ENVIADO
+            tipo_recebido = PIX_RECEBIDO
+
+        # Troca o tipo do saque registrado para transferência e salva o destinatário
+        envio = self.transacoes[-1]
+        envio.tipo = tipo_enviado
+        envio.contraparte = destino.nome_titular()
+
+        destino._creditar(valor)
+        destino.registrar_transacao(tipo_recebido, valor, contraparte=self.nome_titular())
+        return True
+
+    # Método para devolver o saldo atual da conta
+    def get_saldo(self):
         return self.saldo
 
-    # Mantido por compatibilidade com o console e o Flask: faz o mesmo que get_saldo().
-    def consultar_saldo(self) -> float:
+    # Método para consultar o saldo da conta
+    def consultar_saldo(self):
         return self.get_saldo()
 
-    # Passo comum do saque e da transferência: valida o valor, confere o saldo disponível
-    # (que cada subclasse define) e subtrai do saldo. Não registra transação.
-    def _debitar(self, valor: float) -> None:
-        self._validar_valor(valor)
-        disponivel = self.saldo_disponivel()
-        if valor > disponivel:
-            raise SaldoInsuficienteError(
-                f"Saldo insuficiente. Disponível: R$ {disponivel:.2f}."
-            )
-        # Arredonda para 2 casas para não gravar valores como 0.30000000000000004
-        self.saldo = round(self.saldo - valor, 2)
+    # Método para devolver o nome do titular da conta
+    def nome_titular(self):
+        if self.cliente is None:
+            return ""
+        return self.cliente.nome
 
-    # Passo comum do depósito e do recebimento de transferência: valida o valor e soma ao saldo.
-    # Não registra transação.
-    def _creditar(self, valor: float) -> None:
-        self._validar_valor(valor)
+    # Método para calcular o saldo da conta após cada transação na ordem do extrato
+    def saldos_apos_transacoes(self):
+        saldos = []
+        saldo = self.saldo
+        for transacao in reversed(self.transacoes):
+            saldos.append(saldo)
+            saldo = round(saldo - transacao.valor_com_sinal(), 2)
+        saldos.reverse()
+        return saldos
+
+    # Método auxiliar para somar um valor ao saldo
+    def _creditar(self, valor):
         self.saldo = round(self.saldo + valor, 2)
 
-    # O que muda de uma conta para outra fica nas subclasses (ContaCorrente e ContaPoupanca).
-    # Saldo disponível é o que a conta pode gastar agora (a corrente soma o cheque especial).
+    # Método abstrato para devolver o saldo disponível para gasto
     @abstractmethod
-    def saldo_disponivel(self) -> float:
-        '''Quanto a conta pode gastar agora (a corrente soma o cheque especial).'''
+    def saldo_disponivel(self):
+        pass
 
-    # O tipo da conta é usado na exibição para o usuário (o nome do JSON fica em nome_json).
+    # Método abstrato para devolver o tipo da conta para exibição
     @abstractmethod
-    def tipo(self) -> str:
-        '''Nome do tipo para exibição: "corrente" ou "poupanca".'''
+    def tipo(self):
+        pass
 
-    # Conversão para o JSON. A conta não guarda mais o CPF do titular (quem guarda a conta é o cliente),
-    # só o número da agência e a lista de transações.
-    def to_dict(self) -> dict:
+    # Método para converter os dados da conta para dicionário (JSON)
+    def to_dict(self):
         return {
             "tipo": self.nome_json,
             "numero": self.numero,
@@ -111,16 +116,15 @@ class Conta(ABC):
             "transacoes": [t.to_dict() for t in self.transacoes],
         }
 
-    # Lê a lista de transações do dicionário do JSON (usado pelo from_dict das subclasses).
-    def _carregar_transacoes(self, dados: dict) -> None:
+    # Método auxiliar para carregar as transações de um dicionário do JSON
+    def _carregar_transacoes(self, dados):
         self.transacoes = [Transacao.from_dict(t) for t in dados.get("transacoes", [])]
 
-    # Validar valor de depósito, saque ou transferência. Lança ValorInvalidoError se inválido.
-    # O valor deve ser um número positivo (não zero, não negativo, não infinito, não NaN, não booleano).
+    # Método para verificar se o valor informado é um número positivo válido
     @staticmethod
-    def _validar_valor(valor) -> None:
-        if (isinstance(valor, bool)
-                or not isinstance(valor, (int, float))
-                or not math.isfinite(valor)
-                or valor <= 0):
-            raise ValorInvalidoError("O valor deve ser um número positivo.")
+    def valor_valido(valor):
+        if isinstance(valor, bool) or not isinstance(valor, (int, float)):
+            return False
+        if not math.isfinite(valor):
+            return False
+        return valor > 0
