@@ -17,16 +17,16 @@
 <div class="detalhe-saldos">
   <div class="cartao-saldo">
     <h3>Saldo atual</h3>
-    <p>R$ {{ "%.2f"|format(conta.get_saldo()) }}</p>
+    <p>{{ conta.get_saldo()|moeda }}</p>
   </div>
   <div class="cartao-saldo">
     <h3>Disponível para uso</h3>
-    <p>R$ {{ "%.2f"|format(conta.saldo_disponivel()) }}</p>
+    <p>{{ conta.saldo_disponivel()|moeda }}</p>
   </div>
   {% if eh_corrente %}
   <div class="cartao-saldo">
     <h3>Tarifa mensal</h3>
-    <p>R$ {{ "%.2f"|format(conta.tarifa_mensal) }}</p>
+    <p>{{ conta.tarifa_mensal|moeda }}</p>
   </div>
   <div class="cartao-saldo">
     <h3>Chaves Pix</h3>
@@ -65,11 +65,11 @@
     {% for transacao in transacoes %}
     <tr>
       <td class="tabular">{{ transacao.data|data_br }}</td>
-      <td>{{ transacao|tipo_transacao }}</td>
-      {% if transacao|eh_entrada %}
-      <td class="valor tabular entrada">+ R$ {{ "%.2f"|format(transacao.valor) }}</td>
+      <td>{{ transacao.descricao() }}</td>
+      {% if transacao.e_entrada() %}
+      <td class="valor tabular entrada">+ {{ transacao.valor|moeda }}</td>
       {% else %}
-      <td class="valor tabular saida">- R$ {{ "%.2f"|format(transacao.valor) }}</td>
+      <td class="valor tabular saida">- {{ transacao.valor|moeda }}</td>
       {% endif %}
     </tr>
     {% endfor %}

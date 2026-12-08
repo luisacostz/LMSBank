@@ -21,26 +21,28 @@
   </dl>
   <dl>
     <dt>Saldo total do banco</dt>
-    <dd class="gold">R$ {{ "%.2f"|format(dados.saldo_total) }}</dd>
+    <dd class="gold">{{ dados.saldo_total|moeda }}</dd>
   </dl>
   <dl>
     <dt>Saldo médio por conta</dt>
-    <dd>R$ {{ "%.2f"|format(dados.saldo_medio) }}</dd>
+    <dd>{{ dados.saldo_medio|moeda }}</dd>
   </dl>
 </div>
 
 <div class="detalhe-saldos">
   <div class="cartao-saldo">
     <h3>Maior saldo</h3>
-    <p>R$ {{ "%.2f"|format(dados.maior_saldo) }}{% if dados.maior_saldo_conta %} <small>| Conta {{ dados.maior_saldo_conta }}</small>{% endif %}</p>
+    <p>{{ dados.maior_saldo|moeda }}{% if dados.maior_saldo_conta %} <small>| Conta {{ dados.maior_saldo_conta }}</small>{% endif %}</p>
   </div>
   <div class="cartao-saldo menor">
     <h3>Menor saldo</h3>
-    <p>R$ {{ "%.2f"|format(dados.menor_saldo) }}{% if dados.menor_saldo_conta %} <small>| Conta {{ dados.menor_saldo_conta }}</small>{% endif %}</p>
+    <p>{{ dados.menor_saldo|moeda }}{% if dados.menor_saldo_conta %} <small>| Conta {{ dados.menor_saldo_conta }}</small>{% endif %}</p>
   </div>
 </div>
 
-<h3 class="titulo-secao">Agências</h3>
+<p><a href="{{ url_for('contas', saldo='positivo') }}">Ver as {{ total_positivas }} contas com saldo positivo</a></p>
+
+<h3 class="titulo-secao">Montante por agência</h3>
 {% if agencias %}
 <table class="ledger">
   <thead>
@@ -55,11 +57,11 @@
   <tbody>
     {% for agencia in agencias %}
     <tr>
-      <td class="tabular"><a href="{{ url_for('clientes', agencia=agencia.numero) }}">{{ agencia.numero }}</a></td>
+      <td class="tabular"><a href="{{ url_for('agencia_detalhe', numero=agencia.numero) }}">{{ agencia.numero }}</a></td>
       <td>{{ agencia.nome }}</td>
       <td class="valor tabular">{{ agencia.get_clientes()|length }}</td>
       <td class="valor tabular">{{ agencia.listar_contas()|length }}</td>
-      <td class="valor tabular">R$ {{ "%.2f"|format(agencia.montante_total()) }}</td>
+      <td class="valor tabular">{{ agencia.montante_total()|moeda }}</td>
     </tr>
     {% endfor %}
   </tbody>

@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block titulo %}Agência {{ agencia.numero }} · LMS Bank{% endblock %}
+
+{% block conteudo %}
+<div class="page-head">
+  <div>
+    <h2>Agência {{ agencia.numero }}: {{ agencia.nome }}</h2>
+    <p>{{ agencia.endereco }}</p>
+  </div>
+  <a class="botao secundario" href="{{ url_for('contas', agencia=agencia.numero) }}">Ver contas</a>
+</div>
+
+<div class="resumo">
+  <dl><dt>Clientes</dt><dd>{{ agencia.get_clientes()|length }}</dd></dl>
+  <dl><dt>Contas</dt><dd>{{ agencia.listar_contas()|length }}</dd></dl>
+  <dl><dt>Montante</dt><dd>{{ agencia.montante_total()|moeda }}</dd></dl>
+</div>
+
+<h3 class="titulo-secao">Clientes da agência</h3>
+{% if pagina.itens %}
+<table class="ledger">
+  <thead>
+    <tr><th>Nome</th><th>CPF</th><th class="valor">Contas</th></tr>
+  </thead>
+  <tbody>
+    {% for cliente in pagina.itens %}
+    <tr>
+      <td>{{ cliente.nome }}</td>
+      <td class="tabular">{{ cliente.cpf|cpf }}</td>
+      <td class="valor tabular">{{ cliente.contas|length }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% include "_paginacao.html" %}
+{% else %}
+<p class="vazio">Esta agência ainda não tem clientes.</p>
+{% endif %}
+{% endblock %}

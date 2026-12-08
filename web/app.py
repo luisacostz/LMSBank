@@ -1,68 +1,58 @@
-# Registra o salvamento final do banco quando o processo da aplicação termina.
+"""
+Módulo: app.py
+Autores: Luísa Costa, Sarah Beatriz e Murilo Santana
+Descrição: Aplicação web em Flask do LMS Bank, gerenciando rotas, filtros, consultas e operações bancárias.
+"""
+
+# Importações de bibliotecas e módulos
 import atexit
-# Calcula quantas páginas a paginação precisa.
 import math
-# Monta caminhos absolutos a partir do arquivo da aplicação.
 import os
-# Permite incluir a pasta principal no caminho de busca de módulos Python.
 import sys
-# Converte datas em texto (AAAA-MM-DD) para exibir no formato brasileiro.
 from datetime import date
 
-# Importa a aplicação Flask, as mensagens ao usuário, os redirecionamentos, os templates e os dados das requisições.
+# Importações do Flask
 from flask import Flask, flash, redirect, render_template, request, url_for
 
+# Configuração do caminho do projeto e importação dos módulos principais
 RAIZ_PROJETO = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 sys.path.append(os.path.join(RAIZ_PROJETO, "principal"))
 
-# Importa o banco compartilhado pelas rotas web.
 from banco import Banco
-# Importa a classe usada para criar novos clientes.
 from cliente import Cliente
-# Importa os tipos concretos de conta, usados para saber o que cada conta consegue fazer.
+from conta import formatar_moeda
 from conta_corrente import ContaCorrente
-from conta_poupanca import ContaPoupanca
-# Importa a fábrica que cria contas bancárias conforme o tipo solicitado.
 from conta_factory import ContaFactory
-# Importa as funções que normalizam e formatam o CPF.
+from conta_poupanca import ContaPoupanca
 from cpf import formatar_cpf, limpar_cpf
-# Importa as exceções de regra de negócio tratadas pelas rotas.
 from excecoes import BancoError, OperacaoInvalidaError, ValorInvalidoError
 
-# Arquivo de dados do professor (fica na raiz do projeto).
+# Configurações globais do Flask e do banco de dados
 CAMINHO_JSON = os.path.join(RAIZ_PROJETO, "dados_bancarios.json")
 NOMES_TIPO = {"corrente": "Corrente", "poupanca": "Poupança"}
-# Quantos itens cada página das listagens mostra (são 2.200 clientes e 2.927 contas).
 POR_PAGINA = 50
-
-# Nome de cada tipo de transação e se ele aumenta (entrada) ou diminui (saída) o saldo.
-NOMES_TRANSACAO = {
-    "DEPOSITO": "Depósito",
-    "SAQUE": "Saque",
-    "RENDIMENTO": "Rendimento",
-    "PIX_ENVIADO": "Pix enviado",
-    "PIX_RECEBIDO": "Pix recebido",
-    "PAGAMENTO": "Pagamento",
-}
-TRANSACOES_DE_ENTRADA = {"DEPOSITO", "RENDIMENTO", "PIX_RECEBIDO"}
 
 app = Flask(__name__)
 app.secret_key = "lmsbank-etapa5"
 
+# Registra o filtro para formatar valores no padrão brasileiro nos templates
+app.jinja_env.filters["moeda"] = formatar_moeda
+
+# Inicializa a instância do banco e registra a função de encerramento para salvar os dados no arquivo JSON
 banco = Banco.get_instancia()
 banco.iniciar(CAMINHO_JSON)
 atexit.register(lambda: banco.encerrar(CAMINHO_JSON))
 
 
+# Função para formatar o CPF com pontos e traço nos templates
 @app.template_filter("cpf")
 def filtro_cpf(valor):
-    # Mostra o CPF com pontos e traço (000.000.000-00) nas páginas.
     return formatar_cpf(valor)
 
 
+# Função para formatar datas no padrão brasileiro (DD/MM/AAAA) nos templates
 @app.template_filter("data_br")
 def filtro_data_br(valor):
-    # Mostra a data como DD/MM/AAAA, aceitando objeto date ou texto AAAA-MM-DD.
     if isinstance(valor, date):
         return valor.strftime("%d/%m/%Y")
     try:
@@ -71,30 +61,16 @@ def filtro_data_br(valor):
         return str(valor)
 
 
-@app.template_filter("tipo_transacao")
-def filtro_tipo_transacao(transacao):
-    # Devolve o nome amigável do tipo da transação (aceita texto ou enum).
-    codigo = str(getattr(transacao.tipo, "value", transacao.tipo))
-    return NOMES_TRANSACAO.get(codigo, codigo)
-
-
-@app.template_filter("eh_entrada")
-def filtro_eh_entrada(transacao):
-    # Diz se a transação aumentou o saldo da conta (usado para a cor e o sinal).
-    codigo = str(getattr(transacao.tipo, "value", transacao.tipo))
-    return codigo in TRANSACOES_DE_ENTRADA
-
-
+# Função para converter um valor textual para float
 def ler_valor(texto):
-    # Converte o valor informado para número e transforma entradas inválidas em erro de domínio.
     try:
         return float(str(texto).strip().replace(",", "."))
     except ValueError:
         raise ValorInvalidoError("Valor inválido. Digite apenas números.")
 
 
+# Função para converter a quantidade de meses para inteiro positivo
 def ler_meses(texto):
-    # Converte a quantidade de meses para inteiro positivo.
     try:
         meses = int(str(texto).strip())
     except ValueError:
@@ -104,48 +80,48 @@ def ler_meses(texto):
     return meses
 
 
+# Função para buscar uma agência pelo número
 def obter_agencia(numero):
-    # Localiza uma agência pelo número e informa quando ela não existe.
     agencia = banco.procurar_agencia(numero)
     if agencia is None:
         raise OperacaoInvalidaError("Agência não encontrada.")
     return agencia
 
 
+# Função para buscar uma conta pelo número
 def obter_conta(numero):
-    # Localiza uma conta e informa quando o número não existe no banco.
     conta = banco.procurar_conta(numero)
     if conta is None:
         raise OperacaoInvalidaError("Conta não encontrada.")
     return conta
 
 
+# Função para buscar uma conta e validar se é conta corrente
 def obter_conta_corrente(numero):
-    # Localiza a conta e garante que ela é corrente (tarifa e chave Pix só existem nela).
     conta = obter_conta(numero)
     if not isinstance(conta, ContaCorrente):
         raise OperacaoInvalidaError("Esta operação só existe para conta corrente.")
     return conta
 
 
+# Função para buscar uma conta e validar se é conta poupança
 def obter_conta_poupanca(numero):
-    # Localiza a conta e garante que ela é poupança (rendimento, projeção e resgate só existem nela).
     conta = obter_conta(numero)
     if not isinstance(conta, ContaPoupanca):
         raise OperacaoInvalidaError("Esta operação só existe para conta poupança.")
     return conta
 
 
+# Função para buscar um cliente pelo CPF
 def obter_cliente(cpf):
-    # Localiza um cliente pelo CPF e informa quando ele não está cadastrado.
     cliente = banco.procurar_cliente(cpf)
     if cliente is None:
         raise OperacaoInvalidaError("Cliente não encontrado.")
     return cliente
 
 
+# Função para recortar uma lista de itens conforme a página atual
 def paginar(itens, pagina):
-    # Recorta a lista na página pedida e devolve também os dados para os botões de navegação.
     total = len(itens)
     total_paginas = max(1, math.ceil(total / POR_PAGINA))
     try:
@@ -162,18 +138,46 @@ def paginar(itens, pagina):
     }
 
 
+# Função para redirecionar a rota inicial para o dashboard
 @app.route("/")
 def index():
-    # Encaminha a página inicial para o painel de indicadores.
     return redirect(url_for("dashboard"))
 
 
+# Função para listar as agências com paginação
+@app.route("/agencias")
+def agencias():
+    return render_template(
+        "agencias.html",
+        ativo="agencias",
+        pagina=paginar(banco.agencias, request.args.get("pagina")),
+        filtros={},
+    )
+
+
+# Função para exibir os dados de uma agência e seus clientes
+@app.route("/agencias/<numero>")
+def agencia_detalhe(numero):
+    agencia = banco.procurar_agencia(numero)
+    if agencia is None:
+        flash("Agência não encontrada.", "erro")
+        return redirect(url_for("agencias"))
+    return render_template(
+        "agencia.html",
+        ativo="agencias",
+        agencia=agencia,
+        pagina=paginar(agencia.get_clientes(), request.args.get("pagina")),
+        filtros={"numero": agencia.numero},
+    )
+
+
+# Função para listar os clientes com filtros por CPF, agência e nome
 @app.route("/clientes")
 def clientes():
-    # Lista os clientes com filtro por CPF e por agência, sempre paginados.
+    # Obtém os filtros de busca da requisição
     cpf_buscado = request.args.get("cpf", "").strip()
     agencia_buscada = request.args.get("agencia", "").strip()
-    # Cada linha é (agência, cliente), porque o cliente fica dentro da agência.
+    nome_buscado = request.args.get("nome", "").strip()
     linhas = []
     if cpf_buscado:
         encontrado = banco.procurar_cliente(cpf_buscado)
@@ -187,7 +191,11 @@ def clientes():
                 continue
             for cliente in agencia.get_clientes():
                 linhas.append((agencia, cliente))
+    if nome_buscado:
+        linhas = [linha for linha in linhas if nome_buscado.lower() in linha[1].nome.lower()]
     filtros = {}
+    if nome_buscado:
+        filtros["nome"] = nome_buscado
     if cpf_buscado:
         filtros["cpf"] = cpf_buscado
     if agencia_buscada and not cpf_buscado:
@@ -199,14 +207,15 @@ def clientes():
         filtros=filtros,
         agencias=banco.agencias,
         cpf_buscado=cpf_buscado,
+        nome_buscado=nome_buscado,
         agencia_buscada=agencia_buscada,
         total_clientes=len(banco.clientes),
     )
 
 
+# Função para exibir o formulário e processar o cadastro de um novo cliente
 @app.route("/clientes/novo", methods=["GET", "POST"])
 def cliente_novo():
-    # Exibe o formulário de cliente e processa o cadastro enviado (agência escolhida no formulário).
     if request.method == "GET":
         return render_template("cliente_novo.html", ativo="clientes", agencias=banco.agencias)
     try:
@@ -225,9 +234,9 @@ def cliente_novo():
     return redirect(url_for("clientes", agencia=agencia.numero))
 
 
+# Função para exibir o formulário e atualizar os dados cadastrais de um cliente
 @app.route("/clientes/<cpf>/atualizar", methods=["GET", "POST"])
 def cliente_atualizar(cpf):
-    # Exibe o formulário com os dados atuais e grava o novo nome, telefone e e-mail.
     try:
         cliente = obter_cliente(cpf)
     except BancoError as erro:
@@ -248,12 +257,24 @@ def cliente_atualizar(cpf):
     return redirect(url_for("clientes", cpf=cliente.cpf))
 
 
+# Função para listar as contas com filtros por número, CPF, nome, agência e saldo positivo
 @app.route("/contas")
 def contas():
-    # Lista as contas com filtro por agência e por saldo positivo, sempre paginadas.
     somente_positivas = request.args.get("saldo") == "positivo"
     agencia_buscada = request.args.get("agencia", "").strip()
+    numero_buscado = request.args.get("numero", "").strip()
+    cpf_buscado = request.args.get("cpf", "").strip()
+    nome_buscado = request.args.get("nome", "").strip()
     resultado = banco.contas
+    if numero_buscado:
+        resultado = [conta for conta in resultado if conta.numero == numero_buscado]
+    if cpf_buscado:
+        cpf = limpar_cpf(cpf_buscado)
+        resultado = [conta for conta in resultado
+                     if conta.cliente is not None and limpar_cpf(conta.cliente.cpf) == cpf]
+    if nome_buscado:
+        resultado = [conta for conta in resultado
+                     if conta.cliente is not None and nome_buscado.lower() in conta.cliente.nome.lower()]
     if agencia_buscada:
         resultado = [conta for conta in resultado
                      if conta.agencia is not None and conta.agencia.numero == agencia_buscada]
@@ -264,6 +285,10 @@ def contas():
         filtros["agencia"] = agencia_buscada
     if somente_positivas:
         filtros["saldo"] = "positivo"
+    buscas = {"numero": numero_buscado, "cpf": cpf_buscado, "nome": nome_buscado}
+    for campo, texto in buscas.items():
+        if texto:
+            filtros[campo] = texto
     return render_template(
         "contas.html",
         ativo="contas",
@@ -273,12 +298,13 @@ def contas():
         agencia_buscada=agencia_buscada,
         somente_positivas=somente_positivas,
         total_contas=len(banco.contas),
+        buscas=buscas,
     )
 
 
+# Função para exibir o formulário e cadastrar uma nova conta para um cliente
 @app.route("/contas/novo", methods=["GET", "POST"])
 def conta_novo():
-    # Exibe o formulário de conta e cria uma conta vinculada ao cliente e à agência escolhida.
     if request.method == "GET":
         return render_template("conta_novo.html", ativo="contas", agencias=banco.agencias)
     try:
@@ -297,19 +323,16 @@ def conta_novo():
     return redirect(url_for("contas", agencia=agencia.numero))
 
 
+# Função para exibir o extrato de transações de uma conta
 @app.route("/contas/<numero>/extrato")
 def conta_extrato(numero):
-    # Mostra o extrato da conta: a corrente usa emitir_extrato() e a poupança lista as suas transações.
     try:
         conta = obter_conta(numero)
     except BancoError as erro:
         flash(str(erro), "erro")
         return redirect(url_for("contas"))
-    if isinstance(conta, ContaCorrente):
-        transacoes = conta.emitir_extrato()
-    else:
-        transacoes = list(conta.transacoes)
-    # Mostra a transação mais recente primeiro (a ordenação é estável, então empates mantêm a ordem).
+    transacoes = list(conta.transacoes)
+    # Ordena as transações da mais recente para a mais antiga
     transacoes = sorted(transacoes, key=lambda t: str(t.data), reverse=True)
     return render_template(
         "extrato.html",
@@ -320,9 +343,9 @@ def conta_extrato(numero):
     )
 
 
+# Função para remover uma conta do titular
 @app.route("/contas/<numero>/remover", methods=["POST"])
 def conta_remover(numero):
-    # Remove a conta da lista do titular; como a agência calcula as contas pelos clientes, ela some de lá também.
     try:
         conta = obter_conta(numero)
         conta.cliente.remover_conta(conta.numero)
@@ -333,41 +356,41 @@ def conta_remover(numero):
     return redirect(request.referrer or url_for("contas"))
 
 
+# Função para exibir a página de operações bancárias
 @app.route("/operacoes")
 def operacoes():
-    # Exibe a página que reúne as operações bancárias disponíveis.
     return render_template("operacoes.html", ativo="operacoes", resultado_saldo={})
 
 
+# Função para processar a operação de depósito em uma conta
 @app.route("/operacoes/depositar", methods=["POST"])
 def op_depositar():
-    # Processa o depósito informado e mostra o resultado da operação.
     try:
         conta = obter_conta(request.form.get("numero_conta", ""))
         conta.depositar(ler_valor(request.form.get("valor", "")))
     except BancoError as erro:
         flash(str(erro), "erro")
     else:
-        flash(f"Depósito realizado. Saldo atual: R$ {conta.saldo:.2f}", "ok")
+        flash(f"Depósito realizado. Saldo atual: {formatar_moeda(conta.saldo)}", "ok")
     return redirect(url_for("operacoes"))
 
 
+# Função para processar a operação de saque em uma conta
 @app.route("/operacoes/sacar", methods=["POST"])
 def op_sacar():
-    # Processa o saque informado e mostra o resultado da operação.
     try:
         conta = obter_conta(request.form.get("numero_conta", ""))
         conta.sacar(ler_valor(request.form.get("valor", "")))
     except BancoError as erro:
         flash(str(erro), "erro")
     else:
-        flash(f"Saque realizado. Saldo atual: R$ {conta.saldo:.2f}", "ok")
+        flash(f"Saque realizado. Saldo atual: {formatar_moeda(conta.saldo)}", "ok")
     return redirect(url_for("operacoes"))
 
 
+# Função para processar a transferência entre duas contas
 @app.route("/operacoes/transferir", methods=["POST"])
 def op_transferir():
-    # Transfere o valor informado entre as contas de origem e destino (Pix enviado e Pix recebido).
     try:
         origem = obter_conta(request.form.get("numero_origem", ""))
         destino = obter_conta(request.form.get("numero_destino", ""))
@@ -375,13 +398,13 @@ def op_transferir():
     except BancoError as erro:
         flash(str(erro), "erro")
     else:
-        flash(f"Transferência realizada. Saldo atual da origem: R$ {origem.saldo:.2f}", "ok")
+        flash(f"Transferência realizada. Saldo atual da origem: {formatar_moeda(origem.saldo)}", "ok")
     return redirect(url_for("operacoes"))
 
 
+# Função para consultar o saldo atual e disponível de uma conta
 @app.route("/operacoes/saldo", methods=["POST"])
 def op_saldo():
-    # Consulta o saldo e o valor disponível de uma conta.
     numero = request.form.get("numero_conta", "").strip()
     try:
         conta = obter_conta(numero)
@@ -389,8 +412,8 @@ def op_saldo():
         flash(str(erro), "erro")
         return redirect(url_for("operacoes"))
     texto = (
-        f"Saldo: R$ {conta.get_saldo():.2f}\n"
-        f"Disponível para uso: R$ {conta.saldo_disponivel():.2f}"
+        f"Saldo: {formatar_moeda(conta.get_saldo())}\n"
+        f"Disponível para uso: {formatar_moeda(conta.saldo_disponivel())}"
     )
     return render_template(
         "operacoes.html",
@@ -399,9 +422,9 @@ def op_saldo():
     )
 
 
+# Função para redirecionar ao extrato da conta informada
 @app.route("/operacoes/extrato", methods=["POST"])
 def op_extrato():
-    # Leva para a tela de extrato da conta informada no formulário.
     numero = request.form.get("numero_conta", "").strip()
     try:
         conta = obter_conta(numero)
@@ -411,9 +434,9 @@ def op_extrato():
     return redirect(url_for("conta_extrato", numero=conta.numero))
 
 
+# Função para cadastrar uma chave Pix em uma conta corrente
 @app.route("/operacoes/pix", methods=["POST"])
 def op_chave_pix():
-    # Cadastra uma chave Pix na conta corrente (chave repetida vira erro).
     try:
         conta = obter_conta_corrente(request.form.get("numero_conta", ""))
         conta.cadastrar_chave_pix(request.form.get("chave", "").strip())
@@ -424,35 +447,35 @@ def op_chave_pix():
     return redirect(url_for("operacoes"))
 
 
+# Função para cobrar a tarifa mensal de uma conta corrente
 @app.route("/operacoes/tarifa", methods=["POST"])
 def op_tarifa():
-    # Cobra a tarifa mensal da conta corrente (registra um PAGAMENTO no extrato).
     try:
         conta = obter_conta_corrente(request.form.get("numero_conta", ""))
         conta.cobrar_tarifa_mensal()
     except BancoError as erro:
         flash(str(erro), "erro")
     else:
-        flash(f"Tarifa mensal cobrada. Saldo atual: R$ {conta.saldo:.2f}", "ok")
+        flash(f"Tarifa mensal cobrada. Saldo atual: {formatar_moeda(conta.saldo)}", "ok")
     return redirect(url_for("operacoes"))
 
 
+# Função para aplicar 1 mês de rendimento em uma conta poupança
 @app.route("/operacoes/rendimento", methods=["POST"])
 def op_rendimento():
-    # Aplica 1 mês de rendimento na poupança (agora é manual: o banco não aplica mais ao iniciar).
     try:
         conta = obter_conta_poupanca(request.form.get("numero_conta", ""))
         conta.aplicar_rendimento()
     except BancoError as erro:
         flash(str(erro), "erro")
     else:
-        flash(f"Rendimento aplicado. Saldo atual: R$ {conta.saldo:.2f}", "ok")
+        flash(f"Rendimento aplicado. Saldo atual: {formatar_moeda(conta.saldo)}", "ok")
     return redirect(url_for("operacoes"))
 
 
+# Função para calcular a projeção de rendimento de uma conta poupança
 @app.route("/operacoes/projecao", methods=["POST"])
 def op_projecao():
-    # Mostra quanto a poupança teria depois de N meses, sem alterar o saldo.
     try:
         conta = obter_conta_poupanca(request.form.get("numero_conta", ""))
         meses = ler_meses(request.form.get("meses", ""))
@@ -461,8 +484,8 @@ def op_projecao():
         flash(str(erro), "erro")
         return redirect(url_for("operacoes"))
     texto = (
-        f"Saldo atual: R$ {conta.saldo:.2f}\n"
-        f"Saldo projetado em {meses} mês(es): R$ {projecao:.2f}"
+        f"Saldo atual: {formatar_moeda(conta.saldo)}\n"
+        f"Saldo projetado em {meses} mês(es): {formatar_moeda(projecao)}"
     )
     return render_template(
         "operacoes.html",
@@ -471,9 +494,9 @@ def op_projecao():
     )
 
 
+# Função para realizar o resgate total de uma conta poupança
 @app.route("/operacoes/resgate", methods=["POST"])
 def op_resgate():
-    # Retira todo o dinheiro da poupança de uma vez.
     try:
         conta = obter_conta_poupanca(request.form.get("numero_conta", ""))
         saldo_antes = conta.saldo
@@ -481,18 +504,19 @@ def op_resgate():
     except BancoError as erro:
         flash(str(erro), "erro")
     else:
-        flash(f"Resgate total realizado: R$ {saldo_antes:.2f}. Saldo atual: R$ {conta.saldo:.2f}", "ok")
+        flash(f"Resgate total realizado: {formatar_moeda(saldo_antes)}. Saldo atual: {formatar_moeda(conta.saldo)}", "ok")
     return redirect(url_for("operacoes"))
 
 
+# Função para exibir o dashboard com os indicadores gerais do banco
 @app.route("/dashboard")
 def dashboard():
-    # Monta e apresenta os indicadores atuais do banco, com o resumo de cada agência.
     return render_template(
         "dashboard.html",
         ativo="dashboard",
         dados=banco.montar_dashboard(),
         agencias=banco.agencias,
+        total_positivas=len([conta for conta in banco.contas if conta.saldo > 0]),
     )
 
 
