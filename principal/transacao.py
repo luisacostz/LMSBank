@@ -1,57 +1,84 @@
-'''
+"""
 Módulo: transacao.py
-Descrição: Registro de uma movimentação da conta (tipo, valor e data).
-'''
+Autores: Luísa Costa, Sarah Beatriz e Murilo Santana
+Descrição: Registro de uma movimentação da conta (tipo, valor, data e contraparte).
+"""
 
-from __future__ import annotations
-import math
 from datetime import date
-from excecoes import OperacaoInvalidaError, ValorInvalidoError
 
-# Tipos de transação aceitos (os mesmos nomes que aparecem no JSON do professor)
 DEPOSITO = "DEPOSITO"
 SAQUE = "SAQUE"
 RENDIMENTO = "RENDIMENTO"
 PIX_ENVIADO = "PIX_ENVIADO"
 PIX_RECEBIDO = "PIX_RECEBIDO"
 PAGAMENTO = "PAGAMENTO"
+TRANSFERENCIA_ENVIADA = "TRANSFERENCIA_ENVIADA"
+TRANSFERENCIA_RECEBIDA = "TRANSFERENCIA_RECEBIDA"
 
-# Tupla usada para conferir se o tipo informado é válido
-TIPOS_VALIDOS = (DEPOSITO, SAQUE, RENDIMENTO, PIX_ENVIADO, PIX_RECEBIDO, PAGAMENTO)
+TIPOS_VALIDOS = (DEPOSITO, SAQUE, RENDIMENTO, PIX_ENVIADO, PIX_RECEBIDO, PAGAMENTO,
+                 TRANSFERENCIA_ENVIADA, TRANSFERENCIA_RECEBIDA)
+
+ENTRADAS = (DEPOSITO, RENDIMENTO, PIX_RECEBIDO, TRANSFERENCIA_RECEBIDA)
+
+NOMES_TIPO = {
+    DEPOSITO: "Depósito",
+    SAQUE: "Saque",
+    RENDIMENTO: "Rendimento",
+    PIX_ENVIADO: "Pix enviado",
+    PIX_RECEBIDO: "Pix recebido",
+    PAGAMENTO: "Pagamento",
+    TRANSFERENCIA_ENVIADA: "Transferência enviada",
+    TRANSFERENCIA_RECEBIDA: "Transferência recebida",
+}
 
 
-# Classe que representa uma movimentação da conta: tipo, valor e data
+# Classe Transacao
 class Transacao:
-    # Método construtor: valida o tipo e o valor. Se a data não for informada, usa a data de hoje
-    def __init__(self, tipo: str, valor: float, data: date = None) -> None:
-        if tipo not in TIPOS_VALIDOS:
-            raise OperacaoInvalidaError(f'Tipo de transação "{tipo}" inválido.')
-        if (isinstance(valor, bool)
-                or not isinstance(valor, (int, float))
-                or not math.isfinite(valor)
-                or valor <= 0):
-            raise ValorInvalidoError("O valor da transação deve ser um número positivo.")
+    # Método construtor da transação
+    def __init__(self, tipo, valor, data=None, contraparte=""):
         self.tipo = tipo
         self.valor = valor
         self.data = data or date.today()
+        self.contraparte = contraparte
 
-    # Converte a transação em dicionário para gravar no JSON (a data vira texto AAAA-MM-DD)
-    def to_dict(self) -> dict:
-        return {
+    # Método para verificar se a transação aumenta o saldo da conta
+    def e_entrada(self):
+        return self.tipo in ENTRADAS
+
+    # Método para devolver o valor com sinal (+ entrada, - saída)
+    def valor_com_sinal(self):
+        if self.e_entrada():
+            return self.valor
+        return -self.valor
+
+    # Método para devolver a descrição formatada da transação para o extrato
+    def descricao(self):
+        nome = NOMES_TIPO.get(self.tipo, self.tipo)
+        if self.contraparte:
+            return f"{nome} - {self.contraparte}"
+        return nome
+
+    # Método para converter a transação para dicionário (JSON)
+    def to_dict(self):
+        dados = {
             "tipo": self.tipo,
             "valor": self.valor,
             "data": self.data.isoformat(),
         }
+        if self.contraparte:
+            dados["contraparte"] = self.contraparte
+        return dados
 
-    # Recria a transação a partir de um dicionário lido do JSON
+    # Método para criar uma transação a partir de um dicionário do JSON
     @staticmethod
-    def from_dict(dados: dict) -> Transacao:
+    def from_dict(dados):
         return Transacao(
             tipo=dados["tipo"],
             valor=dados["valor"],
             data=date.fromisoformat(dados["data"]),
+            contraparte=dados.get("contraparte", ""),
         )
 
-    # Texto usado para mostrar a transação no console e nos testes
-    def __repr__(self) -> str:
+    # Método para representar a transação em texto
+    def __repr__(self):
         return f"Transacao({self.tipo}, {self.valor:.2f}, {self.data.isoformat()})"
