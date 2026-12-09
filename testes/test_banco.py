@@ -1,9 +1,11 @@
 '''
 Teste de unidade para o módulo "banco" do pacote "principal"
+Autores: Luisa Costa, Murilo Santana e Sarah Beatriz
 Descrição: Este módulo contém testes para a classe Banco: leitura e gravação do JSON
 (lista de agências com clientes e contas dentro), busca em todas as agências,
 cadastros e indicadores do dashboard.
 '''
+
 
 # Lê e escreve o arquivo JSON usado nos cenários de persistência.
 import json
@@ -19,12 +21,8 @@ from banco import Banco
 from cliente import Cliente
 # Importa o tipo concreto esperado para contas correntes.
 from conta_corrente import ContaCorrente
-# Importa a fábrica usada para criar contas nos testes.
-from conta_factory import ContaFactory
 # Importa o tipo concreto esperado para contas poupança.
 from conta_poupanca import ContaPoupanca
-# Importa a exceção esperada em operações inválidas.
-from excecoes import OperacaoInvalidaError
 
 # Dados de teste no mesmo formato do JSON do professor: lista de agências,
 # com os clientes dentro de cada agência e as contas dentro de cada cliente.
@@ -171,7 +169,15 @@ def test_encerrar_mantem_o_formato_do_json_do_professor(banco, tmp_path):
     # Confirma que gravar sem mexer em nada devolve exatamente o mesmo conteúdo (chaves em camelCase, CPF formatado).
     saida = str(tmp_path / "saida.json")
     banco.encerrar(saida)
-    assert json.load(open(saida, encoding="utf-8")) == DADOS
+    gravado = json.load(open(saida, encoding="utf-8"))
+    # Tira os campos novos do histórico antes de comparar
+    for agencia in gravado:
+        for cliente in agencia["clientes"]:
+            cliente.pop("ativo")
+            for conta in cliente["contas"]:
+                conta.pop("ativa")
+                conta.pop("data_encerramento")
+    assert gravado == DADOS
 
 
 def test_procurar_agencia(banco):
@@ -208,22 +214,20 @@ def test_cadastrar_cliente_na_agencia_escolhida(banco):
 
 def test_cadastrar_cliente_duplicado_falha_mesmo_em_outra_agencia(banco):
     # Confirma que o banco rejeita um CPF já cadastrado em qualquer agência.
-    with pytest.raises(OperacaoInvalidaError):
-        banco.cadastrar_cliente(Cliente(nome="Outra", cpf="52998224725"), banco.agencias[1])
+    assert banco.cadastrar_cliente(Cliente(nome="Outra", cpf="52998224725"), banco.agencias[1]) == False
 
 
 def test_cadastrar_cliente_sem_agencia_falha():
     # Confirma que o cadastro exige uma agência escolhida.
     banco = Banco()
-    with pytest.raises(OperacaoInvalidaError):
-        banco.cadastrar_cliente(Cliente(nome="Carla", cpf="39053344705"), None)
+    assert banco.cadastrar_cliente(Cliente(nome="Carla", cpf="39053344705"), None) == False
 
 
 def test_cadastrar_conta_liga_cliente_e_agencia(banco):
     # Verifica o cadastro da conta e seus vínculos com o cliente e a agência.
     alice = banco.procurar_cliente("52998224725")
     sede = banco.procurar_agencia("0001")
-    conta = ContaFactory.criar("corrente", "10", cliente=alice, agencia=sede)
+    conta = banco.criar_conta("corrente", "10", cliente=alice, agencia=sede)
     banco.cadastrar_conta(conta, sede)
     assert banco.procurar_conta("10") is conta
     assert conta in alice.contas
@@ -236,30 +240,28 @@ def test_cadastrar_conta_duplicada_falha_mesmo_em_outra_agencia(banco):
     # Confirma que o banco rejeita números de conta já utilizados em qualquer agência.
     bruno = banco.procurar_cliente("11144477735")
     filial = banco.procurar_agencia("0002")
-    with pytest.raises(OperacaoInvalidaError):
-        banco.cadastrar_conta(ContaFactory.criar("poupanca", "1", cliente=bruno), filial)
+    assert banco.cadastrar_conta(banco.criar_conta("poupanca", "1", cliente=bruno), filial) == False
 
 
 def test_cadastrar_conta_de_titular_de_outra_agencia_falha(banco):
     # Confirma que a conta só pode ser aberta na agência em que o titular está cadastrado.
     alice = banco.procurar_cliente("52998224725")
     filial = banco.procurar_agencia("0002")
-    with pytest.raises(OperacaoInvalidaError):
-        banco.cadastrar_conta(ContaFactory.criar("corrente", "10", cliente=alice), filial)
+    assert banco.cadastrar_conta(banco.criar_conta("corrente", "10", cliente=alice), filial) == False
 
 
 def test_cadastrar_conta_sem_titular_ou_sem_agencia_falha(banco):
     # Confirma que a conta exige titular e agência.
-    with pytest.raises(OperacaoInvalidaError):
-        banco.cadastrar_conta(ContaFactory.criar("corrente", "10"), banco.agencias[0])
+    assert banco.cadastrar_conta(banco.criar_conta("corrente", "10"), banco.agencias[0]) == False
     alice = banco.procurar_cliente("52998224725")
-    with pytest.raises(OperacaoInvalidaError):
-        banco.cadastrar_conta(ContaFactory.criar("corrente", "10", cliente=alice), None)
+    assert banco.cadastrar_conta(banco.criar_conta("corrente", "10", cliente=alice), None) == False
 
 
 def test_remover_conta_do_cliente_tira_ela_do_banco(banco):
     # Confirma que a conta removida do cliente some da agência e das buscas do banco.
     alice = banco.procurar_cliente("52998224725")
+    # Zera a conta antes, porque conta com saldo não pode ser removida
+    banco.procurar_conta("2").saldo = 0.0
     alice.remover_conta("2")
     assert banco.procurar_conta("2") is None
     assert len(banco.contas) == 2
@@ -308,4 +310,12 @@ def test_banco_regrava_o_json_real_sem_mudar_nada(copia_dados_reais, tmp_path):
     banco.iniciar(copia_dados_reais)
     saida = str(tmp_path / "saida.json")
     banco.encerrar(saida)
-    assert json.load(open(saida, encoding="utf-8")) == original
+    gravado = json.load(open(saida, encoding="utf-8"))
+    # Tira os campos novos do histórico antes de comparar com o arquivo original
+    for agencia in gravado:
+        for cliente in agencia["clientes"]:
+            cliente.pop("ativo")
+            for conta in cliente["contas"]:
+                conta.pop("ativa")
+                conta.pop("data_encerramento")
+    assert gravado == original
