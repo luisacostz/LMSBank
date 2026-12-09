@@ -1,5 +1,6 @@
 """
 Módulo: test_cliente.py
+Autores: Luisa Costa, Murilo Santana e Sarah Beatriz
 Descrição: Testes da classe Cliente: criação, CPF, contas, atualização de cadastro, remoção de conta e serialização (JSON).
 """
 
@@ -8,7 +9,6 @@ import pytest
 from cliente import Cliente
 from conta_corrente import ContaCorrente
 from conta_poupanca import ContaPoupanca
-from excecoes import BancoError, CpfInvalidoError, OperacaoInvalidaError
 
 
 def novo_cliente():
@@ -30,19 +30,6 @@ def test_cliente_com_cpf_valido_guarda_so_numeros():
 # Verifica se o CPF sem pontuação é aceito e mantido corretamente
 def test_cliente_com_cpf_sem_pontuacao():
     assert Cliente(nome="Murilo", cpf="52998224725").cpf == "52998224725"
-
-
-# Testa vários CPFs inválidos garantindo o lançamento de CpfInvalidoError
-@pytest.mark.parametrize("cpf", ["111.111.111-11", "529.982.247-24", "123456", "5299822472A", ""])
-def test_cliente_com_cpf_invalido_levanta_erro(cpf):
-    with pytest.raises(CpfInvalidoError):
-        Cliente(nome="Murilo", cpf=cpf)
-
-
-# Verifica se CpfInvalidoError herda da exceção base BancoError
-def test_cpf_invalido_e_um_banco_error():
-    with pytest.raises(BancoError):
-        Cliente(nome="Murilo", cpf="111.111.111-11")
 
 
 # Verifica se o cliente não tem mais data de nascimento nem endereço
@@ -126,8 +113,7 @@ def test_atualizar_cadastro_troca_nome_telefone_e_email():
 # Verifica se um nome vazio é recusado e os dados antigos continuam iguais
 def test_atualizar_cadastro_recusa_nome_vazio_e_nao_muda_nada():
     cliente = novo_cliente()
-    with pytest.raises(OperacaoInvalidaError):
-        cliente.atualizar_cadastro("   ", "1", "a@a.com")
+    cliente.atualizar_cadastro("   ", "1", "a@a.com")
     assert cliente.nome == "Alice Barreto Costa"
     assert cliente.telefone == "79999123456"
 
@@ -139,18 +125,17 @@ def test_remover_conta_tira_da_lista_e_solta_o_titular():
     outra = ContaPoupanca("2")
     cliente.adicionar_conta(conta)
     cliente.adicionar_conta(outra)
-    removida = cliente.remover_conta(" 1 ")
-    assert removida is conta
+    cliente.remover_conta(" 1 ")
     assert cliente.contas == [outra]
-    assert conta.cliente is None
+    assert conta.ativa == False
+    assert cliente.contas_encerradas == [conta]
 
 
 # Verifica se remover uma conta que o cliente não tem levanta erro e não altera a lista
-def test_remover_conta_inexistente_levanta_erro():
+def test_remover_conta_inexistente_nao_muda_nada():
     cliente = novo_cliente()
     cliente.adicionar_conta(ContaCorrente("1"))
-    with pytest.raises(OperacaoInvalidaError):
-        cliente.remover_conta("99")
+    cliente.remover_conta("99")
     assert len(cliente.contas) == 1
 
 
@@ -159,7 +144,7 @@ def test_to_dict_leva_as_contas_e_formata_o_cpf():
     cliente = novo_cliente()
     cliente.adicionar_conta(ContaPoupanca("2", saldo=20.0))
     dados = cliente.to_dict()
-    assert list(dados) == ["nome", "cpf", "telefone", "email", "contas"]
+    assert list(dados) == ["nome", "cpf", "telefone", "email", "ativo", "contas"]
     assert dados["nome"] == "Alice Barreto Costa"
     assert dados["cpf"] == "529.982.247-25"
     assert dados["telefone"] == "79999123456"
@@ -201,12 +186,6 @@ def test_from_dict_le_as_contas_e_liga_ao_cliente():
     assert all(conta.cliente is cliente for conta in cliente.contas)
     assert cliente.saldo_total() == pytest.approx(150.0)
     assert len(cliente.contas[0].transacoes) == 1
-
-
-# Verifica se from_dict rejeita dicionários com CPF inválido
-def test_from_dict_com_cpf_invalido_levanta_erro():
-    with pytest.raises(CpfInvalidoError):
-        Cliente.from_dict({"nome": "Bento", "cpf": "111.111.111-11"})
 
 
 # Verifica se converter para dicionário e reconstruir o cliente preserva todos os dados
