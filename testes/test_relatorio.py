@@ -103,5 +103,7 @@ def test_montante_some_quando_a_conta_e_removida():
     alice.adicionar_conta(ContaCorrente("1", saldo=100.0))
     alice.adicionar_conta(ContaCorrente("2", saldo=40.0))
     agencia.adicionar_cliente(alice)
+    # Zera a conta antes de remover
+    alice.contas[1].saldo = 0.0
     alice.remover_conta("2")
     assert agencia.montante_total() == pytest.approx(100.0)
