@@ -6,7 +6,6 @@ Descrição: Este módulo contém testes para a classe Banco: leitura e gravaç�
 cadastros e indicadores do dashboard.
 '''
 
-
 # Lê e escreve o arquivo JSON usado nos cenários de persistência.
 import json
 # Monta o caminho do arquivo de dados do professor.
@@ -266,6 +265,49 @@ def test_remover_conta_do_cliente_tira_ela_do_banco(banco):
     assert banco.procurar_conta("2") is None
     assert len(banco.contas) == 2
     assert len(banco.agencias[0].listar_contas()) == 1
+
+
+def test_situacao_remocao_com_saldo_sem_contas_e_zeradas(banco):
+    # Confirma os 3 casos da remoção de cliente: com saldo, sem contas e com todas as contas zeradas.
+    alice = banco.procurar_cliente("52998224725")
+    assert banco.situacao_remocao(alice) == "contas_com_saldo"
+    for conta in alice.get_contas():
+        conta.saldo = 0.0
+    assert banco.situacao_remocao(alice) == "contas_zeradas"
+    sem_contas = Cliente("Carla Dias", "390.533.447-05", "c@c.com", "(79) 99999-0003")
+    banco.cadastrar_cliente(sem_contas, banco.agencias[0])
+    assert banco.situacao_remocao(sem_contas) == "sem_contas"
+
+
+def test_remover_cliente_com_saldo_e_recusado(banco):
+    # Confirma que cliente com conta com saldo não é removido e mantém as contas.
+    assert banco.remover_cliente("52998224725") == False
+    assert banco.procurar_cliente("52998224725") is not None
+    assert banco.procurar_conta("1") is not None
+
+
+def test_remover_cliente_sem_contas_e_removido(banco):
+    # Confirma que cliente sem contas é removido e some das buscas.
+    sem_contas = Cliente("Carla Dias", "390.533.447-05", "c@c.com", "(79) 99999-0003")
+    banco.cadastrar_cliente(sem_contas, banco.agencias[0])
+    assert banco.remover_cliente("39053344705") == True
+    assert banco.procurar_cliente("39053344705") is None
+
+
+def test_remover_cliente_com_contas_zeradas_encerra_as_contas(banco):
+    # Confirma que as contas zeradas somem das ativas e ficam em contas encerradas.
+    alice = banco.procurar_cliente("52998224725")
+    for conta in alice.get_contas():
+        conta.saldo = 0.0
+    assert banco.remover_cliente("52998224725") == True
+    assert banco.procurar_cliente("52998224725") is None
+    assert banco.procurar_conta("1") is None
+    assert sorted(conta.numero for conta in banco.contas_encerradas()) == ["1", "2"]
+
+
+def test_remover_cliente_inexistente_devolve_false(banco):
+    # Confirma que CPF que não existe não remove ninguém.
+    assert banco.remover_cliente("00000000000") == False
 
 
 def test_montar_dashboard_soma_todas_as_agencias(banco):
