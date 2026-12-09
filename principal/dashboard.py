@@ -3,27 +3,36 @@ Módulo: dashboard.py
 Descrição: Classe só com os números do painel. De_agencias calcula tudo a partir da lista de agências.
 '''
 
-from __future__ import annotations
-from dataclasses import dataclass
-
 
 # Classe que armazena as métricas financeiras do painel geral
-@dataclass
 class Dashboard:
-    num_clientes: int = 0
-    num_contas: int = 0
-    saldo_total: float = 0.0
-    saldo_medio: float = 0.0
-    maior_saldo: float = 0.0
-    maior_saldo_conta: str = ""
-    menor_saldo: float = 0.0
-    menor_saldo_conta: str = ""
-    # Começa em zero: o número de agências agora é contado de verdade
-    num_agencias: int = 0
+    # Método para inicializar os números do painel
+    def __init__(self, num_clientes=0,
+                 num_contas=0,
+                 saldo_total=0.0,
+                 saldo_medio=0.0,
+                 maior_saldo=0.0,
+                 maior_saldo_conta="",
+                 menor_saldo=0.0,
+                 menor_saldo_conta="",
+                 num_agencias=0):
+        self.num_clientes = num_clientes
+        self.num_contas = num_contas
+        self.saldo_total = saldo_total
+        self.saldo_medio = saldo_medio
+        self.maior_saldo = maior_saldo
+        self.maior_saldo_conta = maior_saldo_conta
+        self.menor_saldo = menor_saldo
+        self.menor_saldo_conta = menor_saldo_conta
+        self.num_agencias = num_agencias
 
-    # Calcula todos os números do painel a partir da lista de agências (clientes, contas e saldos)
+    # Método para comparar dois painéis pelos números
+    def __eq__(self, outro):
+        return vars(self) == vars(outro)
+
+    # Método para calcular o painel a partir das agências
     @classmethod
-    def de_agencias(cls, agencias) -> Dashboard:
+    def de_agencias(cls, agencias):
         agencias = list(agencias)
         clientes = [cliente for agencia in agencias for cliente in agencia.get_clientes()]
         contas = [conta for agencia in agencias for conta in agencia.listar_contas()]
