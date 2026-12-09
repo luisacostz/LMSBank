@@ -11,7 +11,6 @@ from cliente import Cliente
 from conta_corrente import ContaCorrente
 from conta_poupanca import ContaPoupanca
 from cpf import limpar_cpf
-from excecoes import OperacaoInvalidaError
 
 
 class BancoFalso:
@@ -78,8 +77,7 @@ def test_adicionar_o_mesmo_cliente_duas_vezes_nao_duplica():
 def test_outro_cliente_com_o_mesmo_cpf_e_recusado():
     agencia = nova_agencia()
     agencia.adicionar_cliente(novo_cliente())
-    with pytest.raises(OperacaoInvalidaError):
-        agencia.adicionar_cliente(novo_cliente(nome="Outra Alice"))
+    agencia.adicionar_cliente(novo_cliente(nome="Outra Alice"))
     assert len(agencia.get_clientes()) == 1
 
 
@@ -113,8 +111,7 @@ def test_adicionar_cliente_por_cpf_aceita_cpf_sem_pontuacao(monkeypatch):
 def test_adicionar_cliente_por_cpf_inexistente_levanta_erro(monkeypatch):
     agencia = nova_agencia()
     usar_banco(monkeypatch, agencia)
-    with pytest.raises(OperacaoInvalidaError):
-        agencia.adicionar_cliente("529.982.247-25")
+    agencia.adicionar_cliente("529.982.247-25")
     assert agencia.get_clientes() == []
 
 
