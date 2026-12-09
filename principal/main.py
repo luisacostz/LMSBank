@@ -8,7 +8,6 @@ from banco import Banco
 from cliente import Cliente
 from conta import Conta, formatar_moeda
 from conta_corrente import ContaCorrente
-from conta_factory import ContaFactory
 from conta_poupanca import ContaPoupanca
 from cpf import formatar_cpf, limpar_cpf, validar_cpf
 from menu import menu
@@ -234,8 +233,10 @@ def cadastrar_conta(banco):
     if tipo is None:
         print("Tipo de conta inválido.")
         return
-    conta = ContaFactory.criar(tipo, numero, cliente=cliente, agencia=agencia)
-    banco.cadastrar_conta(conta, agencia)
+    conta = banco.criar_conta(tipo, numero, cliente=cliente, agencia=agencia)
+    if not banco.cadastrar_conta(conta, agencia):
+        print("Conta não cadastrada: esse número já foi usado.")
+        return
     print(f"Conta {NOMES_TIPO[tipo]} cadastrada com sucesso!")
 
 
@@ -284,6 +285,13 @@ def remover_conta(banco):
         print("Esta conta não tem titular.")
         return
     exibir_conta(conta)
+    # A conta precisa estar zerada para ser removida
+    if conta.saldo > 0 and round(conta.saldo, 2) != 0:
+        print("Saque ou resgate o saldo antes.")
+        return
+    if round(conta.saldo, 2) < 0:
+        print("Deposite para zerar a conta antes.")
+        return
     if input("Confirma a remoção da conta? (s/n): ").strip().lower() != "s":
         print("Remoção cancelada.")
         return
