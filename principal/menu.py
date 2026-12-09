@@ -4,7 +4,6 @@ Autores: Luísa Costa, Murilo Santana e Sarah Beatriz
 Descrição: Exibe o menu de opções do programa.
 '''
 
-
 # Exibe o menu principal organizado por categorias (clientes, agências, contas, operações e relatórios)
 def menu():
     print("\n--- CLIENTES ---")
@@ -12,6 +11,7 @@ def menu():
     print("2 - Listar Clientes de uma Agencia")
     print("3 - Procurar Cliente por CPF")
     print("4 - Atualizar cadastro do Cliente")
+    print("27 - Remover Cliente")
     print("--- AGENCIAS ---")
     print("5 - Listar Agencias")
     print("6 - Ver dados de uma Agencia")
@@ -21,14 +21,17 @@ def menu():
     print("9 - Procurar Conta por número")
     print("10 - Procurar Contas por CPF")
     print("11 - Remover Conta")
+    print("28 - Listar Contas encerradas")
     print("--- OPERACOES ---")
     print("12 - Consultar Saldo")
     print("13 - Depositar")
     print("14 - Sacar")
     print("15 - Transferir")
+    print("Operacoes Bancarias da Conta Corrente")
     print("16 - Extrato (corrente)")
     print("17 - Cadastrar chave Pix (corrente)")
     print("18 - Cobrar tarifa mensal (corrente)")
+    print("Operacoes Bancarias da Conta Poupanca")
     print("19 - Aplicar rendimento (poupança)")
     print("20 - Projeção de rendimento (poupança)")
     print("21 - Resgate total (poupança)")
