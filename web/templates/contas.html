@@ -13,7 +13,10 @@
       {% endif %}
     </p>
   </div>
-  <a class="botao" href="{{ url_for('conta_novo') }}">+ Cadastrar conta</a>
+  <div>
+    <a class="botao secundario" href="{{ url_for('contas_encerradas') }}">Contas encerradas</a>
+    <a class="botao" href="{{ url_for('conta_novo') }}">+ Cadastrar conta</a>
+  </div>
 </div>
 
 <div class="form-ficha filtros-ficha">

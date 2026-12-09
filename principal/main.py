@@ -4,6 +4,7 @@ Autores: Luísa Costa, Sarah Beatriz e Murilo Santana
 Descrição: Ponto de entrada da aplicação via console, gerenciando o menu interativo, entrada de dados e chamadas às operações do banco.
 """
 
+# Importações de módulos internos
 from banco import Banco
 from cliente import Cliente
 from conta import Conta, formatar_moeda
@@ -11,7 +12,9 @@ from conta_corrente import ContaCorrente
 from conta_poupanca import ContaPoupanca
 from cpf import formatar_cpf, limpar_cpf, validar_cpf
 from menu import menu
+from relatorio import grafico_barras, grafico_linha, grafico_pizza, mensagem_meses
 
+# Constantes
 TIPOS_CONTA = {"1": "corrente", "2": "poupanca"}
 NOMES_TIPO = {"corrente": "Corrente", "poupanca": "Poupança"}
 LIMITE_LISTAGEM = 20
@@ -337,6 +340,53 @@ def listar_contas_encerradas(banco):
         print(f"... e mais {len(contas) - LIMITE_LISTAGEM} conta(s).")
 
 
+# Função para procurar clientes pelo nome (ou parte dele)
+def procurar_clientes_por_nome(banco):
+    nome = input("Nome (ou parte dele): ").strip().lower()
+    achados = [cliente for cliente in banco.clientes if nome and nome in cliente.nome.lower()]
+    if not achados:
+        print("Nenhum cliente encontrado.")
+        return
+    for cliente in achados[:LIMITE_LISTAGEM]:
+        agencia = cliente.agencia.numero if cliente.agencia else "-"
+        print(f"{cliente.nome} | CPF: {formatar_cpf(cliente.cpf)} | Agência: {agencia} | Contas: {len(cliente.contas)}")
+    if len(achados) > LIMITE_LISTAGEM:
+        print(f"... e mais {len(achados) - LIMITE_LISTAGEM} cliente(s) (total: {len(achados)}).")
+
+
+# Função para mostrar o relatório de um cliente: pizza e, escolhendo uma conta, extrato, barras, linha e tendência
+def relatorio_cliente(banco):
+    cliente = obter_cliente(banco, limpar_cpf(input("CPF do cliente: ")))
+    if cliente is None:
+        return
+    exibir_cliente(cliente)
+    for conta in cliente.get_contas():
+        exibir_conta(conta)
+    for conta in cliente.contas_encerradas:
+        print(f"(Encerrada em {conta.data_encerramento}) ", end="")
+        exibir_conta(conta)
+    # No console quem chama a função do gráfico faz o fig.show()
+    grafico_pizza(cliente).show()
+    numero = input("Numero da conta para ver extrato e gráficos (Enter para sair): ").strip()
+    if not numero:
+        return
+    conta = None
+    for candidata in cliente.get_contas() + cliente.contas_encerradas:
+        if candidata.numero == numero:
+            conta = candidata
+    if conta is None:
+        print("Essa conta não pertence ao cliente.")
+        return
+    mostrar_extrato(conta)
+    grafico_barras(conta).show()
+    grafico_linha(conta).show()
+    if input("Ver em quantos meses a conta chega a um valor? (s/n): ").strip().lower() != "s":
+        return
+    alvo = ler_valor("Valor-alvo: ")
+    if alvo is not None:
+        print(mensagem_meses(conta, alvo))
+
+
 # Função para consultar o saldo atual e o disponível de uma conta
 def consultar_saldo(banco):
     conta = obter_conta(banco, input("Numero da conta: ").strip())
@@ -392,12 +442,27 @@ def transferir(banco):
         print("Transferência não realizada: confira as contas, o valor e o saldo.")
 
 
-# Função para exibir o extrato de uma conta corrente
+# Função para mostrar o extrato de uma conta (a corrente tem o dela; a poupança usa o mesmo formato)
+def mostrar_extrato(conta):
+    if hasattr(conta, "emitir_extrato"):
+        conta.emitir_extrato()
+        return
+    print(f"\n--- EXTRATO DA CONTA {conta.numero} ---")
+    if not conta.transacoes:
+        print("Nenhuma transação registrada.")
+    for transacao, saldo_depois in zip(conta.transacoes, conta.saldos_apos_transacoes()):
+        data = transacao.data.strftime("%d/%m/%Y")
+        sinal = "+" if transacao.e_entrada() else "-"
+        print(f"{data} | {transacao.descricao()} | {sinal} {formatar_moeda(transacao.valor)} | Saldo: {formatar_moeda(saldo_depois)}")
+    print(f"Saldo atual: {formatar_moeda(conta.saldo)}")
+
+
+# Função para exibir o extrato de uma conta pelo número
 def extrato(banco):
-    conta = obter_conta_corrente(banco, input("Numero da conta: ").strip())
+    conta = obter_conta(banco, input("Numero da conta: ").strip())
     if conta is None:
         return
-    conta.emitir_extrato()
+    mostrar_extrato(conta)
 
 
 # Função para cadastrar uma chave Pix em uma conta corrente
@@ -521,7 +586,7 @@ def mostrar_dashboard(banco):
     print(f"Menor saldo:        {formatar_moeda(dados.menor_saldo)} (conta {menor_conta})")
     print("==============================\n")
 
-
+# Dicionário que mapeia as opções do menu para as funções correspondentes
 ACOES = {
     "1": cadastrar_cliente,
     "2": listar_clientes,
@@ -551,10 +616,12 @@ ACOES = {
     "26": mostrar_dashboard,
     "27": remover_cliente,
     "28": listar_contas_encerradas,
+    "29": relatorio_cliente,
+    "30": procurar_clientes_por_nome,
 }
 
 
-# Função principal que controla o ciclo de vida do banco e o loop do menu
+# Função principal que controla o fluxo do programa, exibindo o menu e chamando as funções correspondentes às opções escolhidas pelo usuário
 def main():
     banco = Banco.get_instancia()
     banco.iniciar()

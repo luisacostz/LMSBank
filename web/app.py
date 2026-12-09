@@ -7,7 +7,7 @@ Descrição: Aplicação web em Flask do LMS Bank, gerenciando rotas, filtros, c
 # Importações de bibliotecas e módulos
 import atexit
 import math
-import osa
+import os
 import sys
 from datetime import date
 
@@ -24,12 +24,15 @@ from conta import Conta, formatar_moeda
 from conta_corrente import ContaCorrente
 from conta_poupanca import ContaPoupanca
 from cpf import formatar_cpf, limpar_cpf, validar_cpf
+from relatorio import grafico_barras, grafico_linha, grafico_pizza, mensagem_meses
 from excecoes import BancoError, OperacaoInvalidaError, ValorInvalidoError
 
 # Configurações globais do Flask e do banco de dados
 CAMINHO_JSON = os.path.join(RAIZ_PROJETO, "dados_bancarios.json")
 NOMES_TIPO = {"corrente": "Corrente", "poupanca": "Poupança"}
 POR_PAGINA = 50
+# "cdn" carrega o Plotly da internet; troque por True para funcionar sem internet (a página fica mais pesada)
+PLOTLY_JS = "cdn"
 
 app = Flask(__name__)
 app.secret_key = "lmsbank-etapa5"
@@ -387,6 +390,14 @@ def conta_novo():
     return redirect(url_for("contas", agencia=agencia.numero))
 
 
+# Função para juntar cada transação ao saldo depois dela, da mais recente para a mais antiga
+def montar_linhas_extrato(conta):
+    # Primeiro junta (zip) e só depois inverte; se invertesse antes, o saldo ficaria na linha errada
+    linhas = list(zip(conta.transacoes, conta.saldos_apos_transacoes()))
+    linhas.reverse()
+    return linhas
+
+
 # Função para exibir o extrato de transações de uma conta
 @app.route("/contas/<numero>/extrato")
 def conta_extrato(numero):
@@ -394,14 +405,11 @@ def conta_extrato(numero):
     if conta is None:
         flash("Conta não encontrada.", "erro")
         return redirect(url_for("contas"))
-    transacoes = list(conta.transacoes)
-    # Ordena as transações da mais recente para a mais antiga
-    transacoes = sorted(transacoes, key=lambda t: str(t.data), reverse=True)
     return render_template(
         "extrato.html",
         ativo="contas",
         conta=conta,
-        transacoes=transacoes,
+        linhas=montar_linhas_extrato(conta),
         eh_corrente=isinstance(conta, ContaCorrente),
     )
 
@@ -423,6 +431,52 @@ def conta_remover(numero):
         conta.cliente.remover_conta(conta.numero)
         flash(f"Conta {numero} removida com sucesso! O histórico fica em Contas encerradas.", "ok")
     return redirect(request.referrer or url_for("contas"))
+
+
+# Função para exibir o relatório de um cliente: pizza do patrimônio e, escolhendo uma conta, extrato, barras, linha e tendência
+@app.route("/relatorio-cliente")
+def relatorio_cliente():
+    cpf_buscado = request.args.get("cpf", "").strip()
+    alvo_texto = request.args.get("alvo", "").strip()
+    cliente = None
+    conta = None
+    graficos = {}
+    linhas = []
+    mensagem_alvo = ""
+    if cpf_buscado:
+        cliente = banco.procurar_cliente(cpf_buscado)
+        if cliente is None:
+            flash("Cliente não encontrado.", "erro")
+    if cliente is not None:
+        # O Plotly só precisa ser carregado uma vez por página: nos outros gráficos fica False
+        graficos["pizza"] = grafico_pizza(cliente).to_html(full_html=False, include_plotlyjs=PLOTLY_JS)
+        numero = request.args.get("conta", "").strip()
+        for candidata in cliente.get_contas() + cliente.contas_encerradas:
+            if candidata.numero == numero:
+                conta = candidata
+        if numero and conta is None:
+            flash("Essa conta não pertence ao cliente.", "erro")
+    if conta is not None:
+        graficos["barras"] = grafico_barras(conta).to_html(full_html=False, include_plotlyjs=False)
+        graficos["linha"] = grafico_linha(conta).to_html(full_html=False, include_plotlyjs=False)
+        linhas = montar_linhas_extrato(conta)
+        if alvo_texto:
+            alvo = ler_valor(alvo_texto)
+            if alvo is None:
+                mensagem_alvo = "Valor-alvo inválido. Digite apenas números."
+            else:
+                mensagem_alvo = mensagem_meses(conta, alvo)
+    return render_template(
+        "relatorio_cliente.html",
+        ativo="dashboard",
+        cpf_buscado=cpf_buscado,
+        cliente=cliente,
+        conta=conta,
+        graficos=graficos,
+        linhas=linhas,
+        alvo_texto=alvo_texto,
+        mensagem_alvo=mensagem_alvo,
+    )
 
 
 # Função para exibir a página de operações bancárias

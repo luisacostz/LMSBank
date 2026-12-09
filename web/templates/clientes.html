@@ -63,7 +63,13 @@
       <td class="tabular">{{ cliente.telefone }}</td>
       <td>{{ cliente.email }}</td>
       <td class="valor tabular">{{ cliente.contas|length }}</td>
-      <td class="acoes"><a href="{{ url_for('cliente_atualizar', cpf=cliente.cpf) }}">Atualizar</a></td>
+      <td class="acoes">
+        <a href="{{ url_for('cliente_atualizar', cpf=cliente.cpf) }}">Atualizar</a>
+        <a href="{{ url_for('relatorio_cliente', cpf=cliente.cpf) }}">Relatório</a>
+        <form method="post" action="{{ url_for('cliente_remover', cpf=cliente.cpf) }}">
+          <button type="submit" class="link-perigo">Remover</button>
+        </form>
+      </td>
     </tr>
     {% endfor %}
   </tbody>

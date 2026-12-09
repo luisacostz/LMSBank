@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block titulo %}Remover cliente · LMS Bank{% endblock %}
+
+{% block conteudo %}
+<div class="page-head">
+  <h2>Remover cliente</h2>
+</div>
+
+<div class="form-ficha">
+  <h3>{{ cliente.nome }} · CPF {{ cliente.cpf|cpf }}</h3>
+  {% if contas %}
+  <p>As contas abaixo estão zeradas e também serão encerradas:</p>
+  <ul>
+    {% for conta in contas %}
+    <li class="tabular">{{ conta.numero }} · {{ conta.saldo|moeda }}</li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p>Este cliente não tem contas ativas.</p>
+  {% endif %}
+  <p>Confirma a remoção? O histórico continua guardado.</p>
+  <form method="post" action="{{ url_for('cliente_remover', cpf=cliente.cpf) }}">
+    <input type="hidden" name="confirmar" value="sim">
+    <button class="botao" type="submit">Confirmar remoção</button>
+    <a class="botao secundario" href="{{ url_for('clientes') }}">Cancelar</a>
+  </form>
+</div>
+{% endblock %}

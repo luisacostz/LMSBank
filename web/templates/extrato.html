@@ -52,17 +52,18 @@
 {% endif %}
 
 <h3 class="titulo-secao">Transações</h3>
-{% if transacoes %}
+{% if linhas %}
 <table class="ledger">
   <thead>
     <tr>
       <th>Data</th>
       <th>Tipo</th>
       <th class="valor">Valor</th>
+      <th class="valor">Saldo</th>
     </tr>
   </thead>
   <tbody>
-    {% for transacao in transacoes %}
+    {% for transacao, saldo_depois in linhas %}
     <tr>
       <td class="tabular">{{ transacao.data|data_br }}</td>
       <td>{{ transacao.descricao() }}</td>
@@ -71,6 +72,7 @@
       {% else %}
       <td class="valor tabular saida">- {{ transacao.valor|moeda }}</td>
       {% endif %}
+      <td class="valor tabular">{{ saldo_depois|moeda }}</td>
     </tr>
     {% endfor %}
   </tbody>

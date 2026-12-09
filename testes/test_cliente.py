@@ -4,13 +4,16 @@ Autores: Luisa Costa, Murilo Santana e Sarah Beatriz
 Descrição: Testes da classe Cliente: criação, CPF, contas, atualização de cadastro, remoção de conta e serialização (JSON).
 """
 
+# Importações de bibliotecas externas 
 import pytest
 
+# Importações de módulos internos
 from cliente import Cliente
 from conta_corrente import ContaCorrente
 from conta_poupanca import ContaPoupanca
 
 
+# Função auxiliar para criar um novo cliente
 def novo_cliente():
     return Cliente(
         nome="Alice Barreto Costa",
@@ -129,6 +132,20 @@ def test_remover_conta_tira_da_lista_e_solta_o_titular():
     assert cliente.contas == [outra]
     assert conta.ativa == False
     assert cliente.contas_encerradas == [conta]
+
+
+# Verifica se remover_conta não tira uma conta com saldo (positivo ou negativo)
+def test_remover_conta_com_saldo_nao_remove():
+    cliente = novo_cliente()
+    com_dinheiro = ContaCorrente("1", saldo=50.0)
+    com_divida = ContaCorrente("2", saldo=-20.0)
+    cliente.adicionar_conta(com_dinheiro)
+    cliente.adicionar_conta(com_divida)
+    cliente.remover_conta("1")
+    cliente.remover_conta("2")
+    assert cliente.contas == [com_dinheiro, com_divida]
+    assert cliente.contas_encerradas == []
+    assert com_dinheiro.ativa == True
 
 
 # Verifica se remover uma conta que o cliente não tem levanta erro e não altera a lista

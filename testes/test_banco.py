@@ -279,6 +279,15 @@ def test_situacao_remocao_com_saldo_sem_contas_e_zeradas(banco):
     assert banco.situacao_remocao(sem_contas) == "sem_contas"
 
 
+def test_conta_zerada_removida_aparece_nas_contas_encerradas(banco):
+    # Confirma que a conta zerada sai das ativas e entra na lista de encerradas do banco.
+    alice = banco.procurar_cliente("52998224725")
+    banco.procurar_conta("2").saldo = 0.0
+    alice.remover_conta("2")
+    assert [conta.numero for conta in banco.contas_encerradas()] == ["2"]
+    assert banco.contas_encerradas()[0].ativa == False
+
+
 def test_remover_cliente_com_saldo_e_recusado(banco):
     # Confirma que cliente com conta com saldo não é removido e mantém as contas.
     assert banco.remover_cliente("52998224725") == False
