@@ -299,6 +299,44 @@ def remover_conta(banco):
     print("Conta removida com sucesso!")
 
 
+# Função para remover um cliente (e as contas zeradas dele) após confirmação do usuário
+def remover_cliente(banco):
+    cliente = obter_cliente(banco, limpar_cpf(input("CPF do cliente: ")))
+    if cliente is None:
+        return
+    exibir_cliente(cliente)
+    situacao = banco.situacao_remocao(cliente)
+    # Conta com saldo (positivo ou negativo) impede a remoção do cliente
+    if situacao == "contas_com_saldo":
+        print("Não é possível remover o cliente. Contas com saldo:")
+        for conta in cliente.get_contas():
+            if round(conta.saldo, 2) != 0:
+                exibir_conta(conta)
+        print("Saque, resgate ou deposite para zerar as contas antes.")
+        return
+    if situacao == "contas_zeradas":
+        print("As contas zeradas do cliente também serão encerradas.")
+    if input("Confirma a remoção do cliente? (s/n): ").strip().lower() != "s":
+        print("Remoção cancelada.")
+        return
+    banco.remover_cliente(cliente.cpf)
+    print("Cliente removido com sucesso! O histórico dele continua guardado.")
+
+
+# Função para listar as contas encerradas (inclusive as de clientes removidos)
+def listar_contas_encerradas(banco):
+    contas = banco.contas_encerradas()
+    if not contas:
+        print("\nNenhuma conta encerrada.")
+        return
+    print(f"\n--- CONTAS ENCERRADAS ({len(contas)}) ---")
+    for conta in contas[:LIMITE_LISTAGEM]:
+        titular = conta.cliente.nome if conta.cliente else "-"
+        print(f"Conta {conta.numero} | Titular: {titular} | Encerrada em: {conta.data_encerramento} | Saldo final: {formatar_moeda(conta.saldo)}")
+    if len(contas) > LIMITE_LISTAGEM:
+        print(f"... e mais {len(contas) - LIMITE_LISTAGEM} conta(s).")
+
+
 # Função para consultar o saldo atual e o disponível de uma conta
 def consultar_saldo(banco):
     conta = obter_conta(banco, input("Numero da conta: ").strip())
@@ -511,6 +549,8 @@ ACOES = {
     "24": conta_maior_saldo,
     "25": conta_menor_saldo,
     "26": mostrar_dashboard,
+    "27": remover_cliente,
+    "28": listar_contas_encerradas,
 }
 
 
