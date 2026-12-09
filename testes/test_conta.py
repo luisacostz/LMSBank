@@ -148,6 +148,23 @@ def test_emitir_extrato_imprime_as_transacoes(capsys):
     assert "Saldo atual: R$ 5,00" in texto
 
 
+# Função para testar se o extrato mostra o saldo depois de cada operação
+def test_emitir_extrato_mostra_saldo_depois_de_cada_operacao(capsys):
+    conta = ContaCorrente("1")
+    conta.depositar(100.0)
+    conta.sacar(30.0)
+    conta.emitir_extrato()
+    texto = capsys.readouterr().out
+    assert "Saldo: R$ 100,00" in texto
+    assert "Saldo: R$ 70,00" in texto
+    assert "Saldo atual: R$ 70,00" in texto
+
+
+# Função para testar que o extrato do console existe só na conta corrente (diagrama do professor)
+def test_extrato_do_console_so_existe_na_corrente():
+    assert not hasattr(ContaPoupanca("1"), "emitir_extrato")
+
+
 # Função para testar cadastro de chave Pix e recusa de chave repetida ou vazia
 def test_cadastrar_chave_pix_recusa_repetida_e_vazia():
     conta = ContaCorrente("1")
