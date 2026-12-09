@@ -22,9 +22,8 @@ from banco import Banco
 from cliente import Cliente
 from conta import formatar_moeda
 from conta_corrente import ContaCorrente
-from conta_factory import ContaFactory
 from conta_poupanca import ContaPoupanca
-from cpf import formatar_cpf, limpar_cpf
+from cpf import formatar_cpf, limpar_cpf, validar_cpf
 from excecoes import BancoError, OperacaoInvalidaError, ValorInvalidoError
 
 # Configurações globais do Flask e do banco de dados
@@ -226,7 +225,10 @@ def cliente_novo():
             email=request.form.get("email", "").strip(),
             telefone=request.form.get("telefone", "").strip(),
         )
-        banco.cadastrar_cliente(cliente, agencia)
+        if not validar_cpf(cliente.cpf):
+            raise OperacaoInvalidaError("CPF inválido!")
+        if not banco.cadastrar_cliente(cliente, agencia):
+            raise OperacaoInvalidaError("Este CPF já está cadastrado no sistema!")
     except BancoError as erro:
         flash(str(erro), "erro")
         return redirect(url_for("cliente_novo"))
@@ -245,6 +247,8 @@ def cliente_atualizar(cpf):
     if request.method == "GET":
         return render_template("cliente_atualizar.html", ativo="clientes", cliente=cliente)
     try:
+        if not request.form.get("nome", "").strip():
+            raise OperacaoInvalidaError("O nome não pode ficar vazio.")
         cliente.atualizar_cadastro(
             nome=request.form.get("nome", "").strip(),
             telefone=request.form.get("telefone", "").strip(),
@@ -314,8 +318,9 @@ def conta_novo():
             raise OperacaoInvalidaError("Número da conta inválido.")
         cliente = obter_cliente(limpar_cpf(request.form.get("cpf", "")))
         tipo = request.form.get("tipo", "corrente")
-        conta = ContaFactory.criar(tipo, numero, cliente=cliente, agencia=agencia)
-        banco.cadastrar_conta(conta, agencia)
+        conta = banco.criar_conta(tipo, numero, cliente=cliente, agencia=agencia)
+        if not banco.cadastrar_conta(conta, agencia):
+            raise OperacaoInvalidaError("Conta não cadastrada: número repetido ou titular de outra agência.")
     except BancoError as erro:
         flash(str(erro), "erro")
         return redirect(url_for("conta_novo"))
@@ -348,6 +353,8 @@ def conta_extrato(numero):
 def conta_remover(numero):
     try:
         conta = obter_conta(numero)
+        if round(conta.saldo, 2) != 0:
+            raise OperacaoInvalidaError("A conta precisa estar zerada para ser removida.")
         conta.cliente.remover_conta(conta.numero)
     except BancoError as erro:
         flash(str(erro), "erro")
