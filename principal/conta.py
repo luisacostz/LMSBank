@@ -27,6 +27,9 @@ class Conta(ABC):
         self.cliente = cliente
         self.agencia = agencia
         self.transacoes = []
+        # Conta encerrada não é apagada: só deixa de estar ativa
+        self.ativa = True
+        self.data_encerramento = None
 
     # Método para registrar uma transação no histórico da conta
     def registrar_transacao(self, tipo, valor, data=None, contraparte=""):
@@ -113,12 +116,17 @@ class Conta(ABC):
             "numero": self.numero,
             "saldo": self.saldo,
             "agencia": getattr(self.agencia, "numero", None),
+            "ativa": self.ativa,
+            "data_encerramento": self.data_encerramento,
             "transacoes": [t.to_dict() for t in self.transacoes],
         }
 
     # Método auxiliar para carregar as transações de um dicionário do JSON
     def _carregar_transacoes(self, dados):
         self.transacoes = [Transacao.from_dict(t) for t in dados.get("transacoes", [])]
+        # JSON antigo não tem esses campos, então a conta é considerada ativa
+        self.ativa = dados.get("ativa", True)
+        self.data_encerramento = dados.get("data_encerramento")
 
     # Método para verificar se o valor informado é um número positivo válido
     @staticmethod
