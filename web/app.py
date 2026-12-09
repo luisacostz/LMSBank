@@ -7,7 +7,7 @@ Descrição: Aplicação web em Flask do LMS Bank, gerenciando rotas, filtros, c
 # Importações de bibliotecas e módulos
 import atexit
 import math
-import os
+import osa
 import sys
 from datetime import date
 
@@ -20,7 +20,7 @@ sys.path.append(os.path.join(RAIZ_PROJETO, "principal"))
 
 from banco import Banco
 from cliente import Cliente
-from conta import formatar_moeda
+from conta import Conta, formatar_moeda
 from conta_corrente import ContaCorrente
 from conta_poupanca import ContaPoupanca
 from cpf import formatar_cpf, limpar_cpf, validar_cpf
@@ -60,12 +60,12 @@ def filtro_data_br(valor):
         return str(valor)
 
 
-# Função para converter um valor textual para float
+# Função para converter um valor textual (aceita "1234,56") para float; devolve None se for inválido
 def ler_valor(texto):
     try:
         return float(str(texto).strip().replace(",", "."))
     except ValueError:
-        raise ValorInvalidoError("Valor inválido. Digite apenas números.")
+        return None
 
 
 # Função para converter a quantidade de meses para inteiro positivo
@@ -117,6 +117,18 @@ def obter_cliente(cpf):
     if cliente is None:
         raise OperacaoInvalidaError("Cliente não encontrado.")
     return cliente
+
+
+# Função para buscar uma conta ativa ou encerrada pelo número (o extrato de conta encerrada continua disponível)
+def procurar_conta_ou_encerrada(numero):
+    numero = str(numero).strip()
+    conta = banco.procurar_conta(numero)
+    if conta is not None:
+        return conta
+    for conta_encerrada in banco.contas_encerradas():
+        if conta_encerrada.numero == numero:
+            return conta_encerrada
+    return None
 
 
 # Função para recortar uma lista de itens conforme a página atual
@@ -261,6 +273,53 @@ def cliente_atualizar(cpf):
     return redirect(url_for("clientes", cpf=cliente.cpf))
 
 
+# Função para remover um cliente: recusa se alguma conta tem saldo e pede confirmação nos outros casos
+@app.route("/clientes/<cpf>/remover", methods=["POST"])
+def cliente_remover(cpf):
+    cliente = banco.procurar_cliente(cpf)
+    if cliente is None:
+        flash("Cliente não encontrado.", "erro")
+        return redirect(url_for("clientes"))
+    situacao = banco.situacao_remocao(cliente)
+
+    # Conta com saldo (positivo ou negativo) impede a remoção do cliente
+    if situacao == "contas_com_saldo":
+        contas_com_saldo = [conta for conta in cliente.get_contas() if round(conta.saldo, 2) != 0]
+        texto_contas = ", ".join(f"{conta.numero} ({formatar_moeda(conta.saldo)})" for conta in contas_com_saldo)
+        flash(f"Não é possível remover {cliente.nome}. Contas com saldo: {texto_contas}. "
+              "Saque, resgate ou deposite para zerar antes.", "erro")
+        return redirect(url_for("clientes", cpf=cliente.cpf))
+
+    # Sem confirmação ainda: mostra a tela perguntando (com a lista de contas, se houver)
+    if request.form.get("confirmar") != "sim":
+        return render_template(
+            "cliente_remover.html",
+            ativo="clientes",
+            cliente=cliente,
+            contas=cliente.get_contas(),
+        )
+
+    quantidade_contas = len(cliente.get_contas())
+    banco.remover_cliente(cliente.cpf)
+    if quantidade_contas > 0:
+        flash(f"Cliente {cliente.nome} removido. {quantidade_contas} conta(s) encerrada(s).", "ok")
+    else:
+        flash(f"Cliente {cliente.nome} removido.", "ok")
+    return redirect(url_for("clientes"))
+
+
+# Função para listar as contas encerradas (inclusive as de clientes removidos), da mais recente para a mais antiga
+@app.route("/contas/encerradas")
+def contas_encerradas():
+    encerradas = sorted(banco.contas_encerradas(), key=lambda conta: str(conta.data_encerramento), reverse=True)
+    return render_template(
+        "contas_encerradas.html",
+        ativo="contas",
+        pagina=paginar(encerradas, request.args.get("pagina")),
+        filtros={},
+    )
+
+
 # Função para listar as contas com filtros por número, CPF, nome, agência e saldo positivo
 @app.route("/contas")
 def contas():
@@ -331,10 +390,9 @@ def conta_novo():
 # Função para exibir o extrato de transações de uma conta
 @app.route("/contas/<numero>/extrato")
 def conta_extrato(numero):
-    try:
-        conta = obter_conta(numero)
-    except BancoError as erro:
-        flash(str(erro), "erro")
+    conta = procurar_conta_ou_encerrada(numero)
+    if conta is None:
+        flash("Conta não encontrada.", "erro")
         return redirect(url_for("contas"))
     transacoes = list(conta.transacoes)
     # Ordena as transações da mais recente para a mais antiga
@@ -351,15 +409,19 @@ def conta_extrato(numero):
 # Função para remover uma conta do titular
 @app.route("/contas/<numero>/remover", methods=["POST"])
 def conta_remover(numero):
-    try:
-        conta = obter_conta(numero)
-        if round(conta.saldo, 2) != 0:
-            raise OperacaoInvalidaError("A conta precisa estar zerada para ser removida.")
-        conta.cliente.remover_conta(conta.numero)
-    except BancoError as erro:
-        flash(str(erro), "erro")
+    conta = banco.procurar_conta(numero)
+    if conta is None:
+        flash("Conta não encontrada.", "erro")
+    elif conta.cliente is None:
+        flash("Esta conta não tem titular.", "erro")
+    # A conta precisa estar zerada: saldo positivo é dinheiro do cliente e saldo negativo é dívida
+    elif round(conta.saldo, 2) > 0:
+        flash("Saque ou resgate o saldo antes.", "erro")
+    elif round(conta.saldo, 2) < 0:
+        flash("Deposite para zerar a conta antes.", "erro")
     else:
-        flash(f"Conta {numero} removida com sucesso!", "ok")
+        conta.cliente.remover_conta(conta.numero)
+        flash(f"Conta {numero} removida com sucesso! O histórico fica em Contas encerradas.", "ok")
     return redirect(request.referrer or url_for("contas"))
 
 
@@ -372,12 +434,15 @@ def operacoes():
 # Função para processar a operação de depósito em uma conta
 @app.route("/operacoes/depositar", methods=["POST"])
 def op_depositar():
-    try:
-        conta = obter_conta(request.form.get("numero_conta", ""))
-        conta.depositar(ler_valor(request.form.get("valor", "")))
-    except BancoError as erro:
-        flash(str(erro), "erro")
+    conta = banco.procurar_conta(request.form.get("numero_conta", ""))
+    valor = ler_valor(request.form.get("valor", ""))
+    if conta is None:
+        flash("Conta não encontrada.", "erro")
+    # O depósito não devolve nada, então o valor é conferido antes de chamar
+    elif not Conta.valor_valido(valor):
+        flash("Valor inválido. Digite um número maior que zero, como 1234,56.", "erro")
     else:
+        conta.depositar(valor)
         flash(f"Depósito realizado. Saldo atual: {formatar_moeda(conta.saldo)}", "ok")
     return redirect(url_for("operacoes"))
 
@@ -385,27 +450,33 @@ def op_depositar():
 # Função para processar a operação de saque em uma conta
 @app.route("/operacoes/sacar", methods=["POST"])
 def op_sacar():
-    try:
-        conta = obter_conta(request.form.get("numero_conta", ""))
-        conta.sacar(ler_valor(request.form.get("valor", "")))
-    except BancoError as erro:
-        flash(str(erro), "erro")
-    else:
+    conta = banco.procurar_conta(request.form.get("numero_conta", ""))
+    valor = ler_valor(request.form.get("valor", ""))
+    if conta is None:
+        flash("Conta não encontrada.", "erro")
+    # O sacar devolve True quando o saque foi feito e False quando o valor é inválido ou falta saldo
+    elif conta.sacar(valor):
         flash(f"Saque realizado. Saldo atual: {formatar_moeda(conta.saldo)}", "ok")
+    else:
+        flash("Saque não realizado: valor inválido ou saldo insuficiente.", "erro")
     return redirect(url_for("operacoes"))
 
 
 # Função para processar a transferência entre duas contas
 @app.route("/operacoes/transferir", methods=["POST"])
 def op_transferir():
-    try:
-        origem = obter_conta(request.form.get("numero_origem", ""))
-        destino = obter_conta(request.form.get("numero_destino", ""))
-        origem.transferir(destino, ler_valor(request.form.get("valor", "")))
-    except BancoError as erro:
-        flash(str(erro), "erro")
-    else:
+    origem = banco.procurar_conta(request.form.get("numero_origem", ""))
+    destino = banco.procurar_conta(request.form.get("numero_destino", ""))
+    valor = ler_valor(request.form.get("valor", ""))
+    if origem is None:
+        flash("Conta de origem não encontrada.", "erro")
+    elif destino is None:
+        flash("Conta de destino não encontrada.", "erro")
+    # O transferir devolve False se as contas forem a mesma, se o valor for inválido ou se faltar saldo
+    elif origem.transferir(destino, valor):
         flash(f"Transferência realizada. Saldo atual da origem: {formatar_moeda(origem.saldo)}", "ok")
+    else:
+        flash("Transferência não realizada: confira as contas, o valor e o saldo.", "erro")
     return redirect(url_for("operacoes"))
 
 
@@ -444,13 +515,16 @@ def op_extrato():
 # Função para cadastrar uma chave Pix em uma conta corrente
 @app.route("/operacoes/pix", methods=["POST"])
 def op_chave_pix():
-    try:
-        conta = obter_conta_corrente(request.form.get("numero_conta", ""))
-        conta.cadastrar_chave_pix(request.form.get("chave", "").strip())
-    except BancoError as erro:
-        flash(str(erro), "erro")
-    else:
+    conta = banco.procurar_conta(request.form.get("numero_conta", ""))
+    if conta is None:
+        flash("Conta não encontrada.", "erro")
+    elif not isinstance(conta, ContaCorrente):
+        flash("Esta operação só existe para conta corrente.", "erro")
+    # O cadastro devolve False quando a chave está vazia ou já existe na conta
+    elif conta.cadastrar_chave_pix(request.form.get("chave", "").strip()):
         flash(f"Chave Pix cadastrada. A conta tem {len(conta.chaves_pix)} chave(s).", "ok")
+    else:
+        flash("Chave Pix não cadastrada: está vazia ou já existe nesta conta.", "erro")
     return redirect(url_for("operacoes"))
 
 
