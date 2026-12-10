@@ -1,202 +1,324 @@
 # LMSBank
-
-Sistema bancário desenvolvido em Python para fins acadêmicos, com interface de console e interface web (Flask). Na Etapa 5 o projeto deixou de usar dicionários e passou a ser orientado a objetos, com padrões de projeto. Nesta versão o banco trabalha com o arquivo `dados_bancarios.json` do Professor Kalil Brito: 15 agências, 2.200 clientes, 2.927 contas e o histórico de transações de cada conta.
+Sistema bancário em Python feito para a disciplina COMP0496 – Programação A, com interface de console e interface web (Flask). O projeto é orientado a objetos e trabalha com o arquivo `dados_bancarios.json` do Professor Kalil Brito, que na versão original tem 15 agências, 2.200 clientes, 2.927 contas e o histórico de transações de cada conta.
 
 **Autores:** Luísa Costa, Murilo Santana e Sarah Beatriz.
 
 ## Modelo de classes
 
-O diagrama completo está em `docs/modelo_classes.puml` (PlantUML).
+O modelo segue o diagrama de classes do professor. A hierarquia é **Banco → Agência → Cliente → Conta → Transação**: cada conta pertence a um cliente e cada cliente pertence a uma agência.
+
+```mermaid
+classDiagram
+    direction TB
+    class Banco {
+        <<Singleton>>
+        -agencias
+        +get_instancia()$
+        +iniciar(caminho)
+        +encerrar(caminho)
+    }
+    class Agencia {
+        -numero
+        -nome
+        -endereco
+        -clientes
+        +adicionar_cliente(cliente ou cpf)
+        +get_clientes()
+    }
+    class Cliente {
+        -nome
+        -cpf
+        -telefone
+        -email
+        -contas
+        +atualizar_cadastro()
+        +adicionar_conta(conta)
+        +remover_conta(numero)
+        +get_contas()
+    }
+    class Conta {
+        <<abstract>>
+        #numero
+        #saldo
+        #agencia
+        +depositar(valor)
+        +sacar(valor)* bool
+        +transferir(destino, valor)
+        +get_saldo()
+    }
+    class ContaCorrente {
+        -limite_cheque_especial
+        -tarifa_mensal
+        -chaves_pix
+        +sacar(valor) bool
+        +cobrar_tarifa_mensal()
+        +emitir_extrato()
+        +cadastrar_chave_pix(chave) bool
+    }
+    class ContaPoupanca {
+        -taxa_rendimento
+        +sacar(valor) bool
+        +aplicar_rendimento()
+        +consultar_projecao_rendimento(meses) float
+        +resgate_total() float
+    }
+    class Transacao {
+        -tipo
+        -valor
+        -data
+        -contraparte
+    }
+    Banco "1" o-- "0..*" Agencia
+    Agencia "1" o-- "0..*" Cliente : associado a
+    Cliente "1" o-- "0..*" Conta : pertence a
+    Conta "1" *-- "0..*" Transacao
+    Conta <|-- ContaCorrente
+    Conta <|-- ContaPoupanca
+```
 
 | Classe | Papel |
 |--------|-------|
-| `Banco` | Singleton. Guarda a lista de agências e controla a leitura e a gravação do JSON. Os clientes e as contas são consultados pelas agências. |
-| `Agencia` | Agência do banco (o JSON tem 15). Guarda os seus clientes, lista as contas (calculadas a partir dos clientes) e calcula o montante total. |
-| `Cliente` | Nome, CPF (validado na criação), telefone e e-mail. Um cliente tem várias contas e pode atualizar o cadastro e remover contas. |
-| `Conta` (abstrata) | Regras comuns: depositar, sacar, transferir e consultar saldo. Cada operação registra uma `Transacao` sozinha. |
-| `ContaCorrente` | Tem cheque especial (`limite_cheque_especial`), `tarifa_mensal` e `chaves_pix`. Cobra a tarifa, emite o extrato e cadastra chaves Pix. |
-| `ContaPoupanca` | Rende pela `taxa_rendimento`. O rendimento é manual (1 mês por vez), com projeção e resgate total. |
-| `Transacao` | Um lançamento da conta: `tipo`, `valor` e `data`. |
-| `ContaFactory` | Fábrica que cria a conta certa a partir do tipo. |
-| `Dashboard` | Guarda os números do painel (contagens, saldo total, médio, maior e menor). |
-| `BancoError` e filhas | Exceções do banco: `ValorInvalidoError`, `SaldoInsuficienteError`, `OperacaoInvalidaError`, `TipoContaInvalidoError` e `CpfInvalidoError`. |
+| `Banco` | Guarda a lista de agências, lê e grava o JSON e faz as buscas e os cadastros. Escolhe o tipo da conta nova com um `if` em `criar_conta`. |
+| `Agencia` | Guarda os seus clientes, lista as contas deles e calcula o montante total. |
+| `Cliente` | Dados cadastrais e a lista de contas. Conta encerrada sai da lista ativa, mas fica guardada em `contas_encerradas`. |
+| `Conta` (abstrata) | O que é comum a todas as contas: depositar, transferir, consultar saldo e registrar transações. |
+| `ContaCorrente` | Saque usa saldo + cheque especial. Tem tarifa mensal, extrato e chaves Pix (chave repetida é recusada). |
+| `ContaPoupanca` | Saque usa só o saldo. Rende 1 mês por vez pela `taxa_rendimento`, com projeção e resgate total. |
+| `Transacao` | Um lançamento da conta. Toda operação que mexe no saldo registra uma: `DEPOSITO`, `SAQUE`, `RENDIMENTO`, `PAGAMENTO` (tarifa), `PIX_ENVIADO`/`PIX_RECEBIDO` e `TRANSFERENCIA_ENVIADA`/`TRANSFERENCIA_RECEBIDA`. |
+| `Dashboard` | Guarda os números do relatório geral (contagens, saldo total, médio, maior e menor). |
 
-A hierarquia é **Banco → Agência → Cliente → Conta → Transação**. Cada conta pertence a **um** cliente e cada cliente pertence a **uma** agência. 
+Na transferência, o extrato fica como nos bancos brasileiros: quem envia vê uma linha só ("Pix enviado" ou "Transferência enviada", com o nome de quem recebeu) e quem recebe vê a entrada com o nome de quem enviou.
 
 ## Padrões de projeto
 
 ### Singleton (`Banco`)
-Só existe um `Banco` no programa. `Banco.get_instancia()` cria o objeto na primeira chamada e devolve sempre o mesmo nas seguintes. Assim, o console e o Flask trabalham com os mesmos dados em memória, sem passar listas de um lado para o outro.
-
-### Factory Method (`ContaFactory`)
-Quem precisa de uma conta chama `ContaFactory.criar("corrente" | "poupanca", ...)` ou `ContaFactory.from_dict(...)` e não precisa conhecer as classes concretas. A fábrica também entende os nomes do JSON (`"ContaCorrente"` e `"ContaPoupanca"`). Para criar um novo tipo de conta, basta incluí-lo no dicionário `_TIPOS` da fábrica. Tipo desconhecido lança `TipoContaInvalidoError`.
+Só existe um `Banco` no programa. `Banco.get_instancia()` cria o objeto na primeira chamada e devolve sempre o mesmo nas seguintes, então o console e o Flask trabalham com os mesmos dados em memória.
 
 ### Template Method (`Conta`)
-`Conta.sacar()` define os passos (validar o valor, conferir o saldo disponível e debitar) e chama `saldo_disponivel()`, que cada subclasse implementa. A corrente soma o cheque especial e a poupança usa só o saldo.
+`sacar()` é abstrato na `Conta`, como pede o diagrama, e cada subclasse escreve o seu: a corrente aceita até saldo + cheque especial e a poupança só até o saldo. `Conta.transferir()` é o método-modelo: ele confere o destino, chama o `sacar()` da subclasse, troca a transação de saque por uma de envio e credita o destino. Os passos são sempre os mesmos e só o saque muda de um tipo de conta para o outro.
 
 ## Persistência
 
-Os dados ficam em `dados_bancarios.json` (na raiz do projeto): uma **lista de agências**, com os clientes dentro de cada agência e as contas dentro de cada cliente. As chaves ficam em camelCase, como no arquivo do professor:
+Os dados ficam em `dados_bancarios.json`, na raiz do projeto: uma lista de agências, com os clientes dentro de cada agência e as contas dentro de cada cliente. As chaves seguem o arquivo do professor (camelCase), e o programa acrescenta os campos `ativo`, `ativa` e `data_encerramento`:
+
 ```json
 [
-    {
-        "numero": "0001",
-        "nome": "Agência Centro",
-        "endereco": "Avenida Brasil, 112",
-        "clientes": [
-            {
-                "nome": "Fernanda Almeida Fernandes",
-                "cpf": "100.000.016-86",
-                "telefone": "(51) 99505-9666",
-                "email": "fernanda.almeida.fernandes16@email.com",
-                "contas": [
-                    {
-                        "tipo": "ContaCorrente",
-                        "numero": "10020-3",
-                        "saldo": 21992.39,
-                        "agencia": "0001",
-                        "limiteChequeEspecial": 2000.0,
-                        "tarifaMensal": 29.9,
-                        "chavesPix": ["fernanda.almeida.fernandes16@email.com", "100.000.016-86"],
-                        "transacoes": [{"tipo": "DEPOSITO", "valor": 23328.02, "data": "2026-09-23"}]
-                    },
-                    {
-                        "tipo": "ContaPoupanca",
-                        "numero": "10021-4",
-                        "saldo": 3112.85,
-                        "agencia": "0001",
-                        "taxaRendimento": 0.006,
-                        "transacoes": []
-                    }
-                ]
-            }
+  {
+    "numero": "0001",
+    "nome": "Agência Centro",
+    "endereco": "Avenida Brasil, 112",
+    "clientes": [
+      {
+        "nome": "Fernanda Almeida Fernandes",
+        "cpf": "100.000.016-86",
+        "telefone": "(51) 99505-9666",
+        "email": "fernanda.almeida.fernandes16@email.com",
+        "ativo": true,
+        "contas": [
+          {
+            "tipo": "ContaCorrente",
+            "numero": "10020-3",
+            "saldo": 21992.39,
+            "agencia": "0001",
+            "ativa": true,
+            "data_encerramento": null,
+            "limiteChequeEspecial": 2000.0,
+            "tarifaMensal": 29.9,
+            "chavesPix": ["fernanda.almeida.fernandes16@email.com", "100.000.016-86"],
+            "transacoes": [{"tipo": "DEPOSITO", "valor": 23328.02, "data": "2026-09-23"}]
+          },
+          {
+            "tipo": "ContaPoupanca",
+            "numero": "10021-4",
+            "saldo": 3112.85,
+            "agencia": "0001",
+            "ativa": true,
+            "data_encerramento": null,
+            "taxaRendimento": 0.006,
+            "transacoes": []
+          }
         ]
-    }
+      }
+    ]
+  }
 ]
 ```
-O JSON só é tocado em dois momentos:
-* **`Banco.iniciar()`** lê o arquivo e reconstrói tudo com `from_dict` (`Agencia` → `Cliente` → conta pela `ContaFactory`), ligando cada conta ao seu cliente e à sua agência. Ele **não** aplica rendimento.
-* **`Banco.encerrar()`** monta a lista com o `to_dict` de cada agência (que leva os clientes, as contas e as transações junto) e grava o arquivo.
 
-Em memória o CPF fica só com números. No JSON ele é gravado formatado (`000.000.000-00`), igual ao arquivo do professor. `Banco.encerrar()` **sobrescreve** o arquivo, então guarde uma cópia do original antes de rodar.
+O JSON só é usado em dois momentos:
+* **`Banco.iniciar()`** lê o arquivo e reconstrói tudo com `from_dict` (agência → cliente → conta → transação), ligando cada conta ao seu cliente e à sua agência.
+* **`Banco.encerrar()`** monta a lista com o `to_dict` de cada agência e grava o arquivo. A gravação vai primeiro para um arquivo temporário, que depois substitui o original, para o JSON não ficar pela metade se der erro.
 
-No console, `encerrar()` roda ao sair do programa. No Flask, roda no encerramento do servidor, por meio do `atexit`. Por isso o servidor é iniciado com `use_reloader=False`: o reloader criaria um segundo processo com outro `Banco`.
+**Nada é apagado do JSON.** Remover uma conta ou um cliente marca `ativa`/`ativo` como `false` e guarda a data. A conta encerrada continua com o extrato para consulta e o número dela não é reaproveitado.
 
-## Transações
+Em memória o CPF fica só com números; no JSON ele é gravado formatado (`000.000.000-00`), igual ao arquivo do professor. Como `encerrar()` **sobrescreve** o arquivo, guarde uma cópia do original antes de rodar.
 
-Toda operação que mexe no saldo registra uma `Transacao` (tipo, valor e data) na conta:
-
-| Operação | Tipo registrado |
-|----------|-----------------|
-| Depósito | `DEPOSITO` |
-| Saque e resgate total | `SAQUE` |
-| Rendimento da poupança | `RENDIMENTO` |
-| Transferência (conta de origem) | `PIX_ENVIADO` |
-| Transferência (conta de destino) | `PIX_RECEBIDO` |
-| Tarifa mensal da corrente | `PAGAMENTO` |
-
-O extrato mostra essas transações. A lista vem do próprio JSON (`transacoes`), então o histórico do professor aparece na tela e continua crescendo conforme as operações.
-
-## Rendimento da poupança
-
-O rendimento é manual: `aplicar_rendimento()` rende **1 mês** a cada chamada, com a `taxa_rendimento` da conta, e registra uma transação `RENDIMENTO`. `consultar_projecao_rendimento(meses)` mostra quanto a conta teria depois de N meses sem alterar o saldo, e `resgate_total()` retira todo o saldo de uma vez. O banco não aplica mais rendimento sozinho ao iniciar.
+No console, `encerrar()` roda ao sair do programa. No Flask, roda quando o servidor é encerrado (`atexit`), e por isso o servidor sobe com `use_reloader=False`: o reloader criaria um segundo processo com outro `Banco`.
 
 ## Funcionalidades
 
-* **Clientes:** cadastrar (escolhendo a agência), listar, procurar por CPF, filtrar por agência e atualizar o cadastro (nome, telefone e e-mail).
-* **Agências:** ver os dados, os clientes e o montante total de cada uma.
-* **Contas:** cadastrar (com um único titular, na agência do titular), listar, procurar por número, procurar por CPF e remover.
-* **Operações:** consultar saldo, depositar, sacar, transferir e emitir extrato.
-* **Conta corrente:** cadastrar chave Pix (chave repetida é recusada) e cobrar a tarifa mensal.
-* **Conta poupança:** aplicar rendimento, consultar a projeção e fazer o resgate total.
-* **Relatórios:** montante total, contas com saldo positivo, conta com maior e menor saldo e dashboard.
-
-Erros de regra de negócio são exceções (`BancoError`). O console imprime a mensagem e o Flask a mostra com `flash`.
-
-## Validação de CPF
-
-Todo CPF é limpo (aceita pontos, traço e espaços) e validado ao criar o `Cliente`: precisa ter 11 números, não pode ter todos os dígitos iguais e os 2 dígitos verificadores precisam estar corretos. Em memória o CPF é guardado somente com números e, na gravação do JSON, é formatado por `formatar_cpf`.
-
-CPFs válidos para testar: `529.982.247-25`, `111.444.777-35` e `390.533.447-05`.
-
-## Tipos de conta
-| Tipo | Regra |
-|------|-------|
-| Corrente | Cheque especial (`limiteChequeEspecial` do JSON), tarifa mensal (`tarifaMensal`) e chaves Pix (`chavesPix`). O cheque especial pode ser usado em saques e transferências. |
-| Poupança | Rende pela `taxaRendimento` do JSON (0,5%, 0,55% ou 0,6% ao mês nos dados do professor), aplicada manualmente. |
+* **Agências:** listar, ver os dados, os clientes e o montante total.
+* **Clientes:** cadastrar, listar, filtrar por agência, procurar por CPF e por nome, atualizar o cadastro e remover.
+* **Contas:** cadastrar, listar, procurar por número, CPF e nome do titular, filtrar por agência e por saldo positivo, remover e listar as encerradas.
+* **Operações:** saldo, depósito, saque, transferência e extrato.
+* **Conta corrente:** cadastrar chave Pix e cobrar a tarifa mensal.
+* **Conta poupança:** aplicar rendimento, projeção e resgate total.
+* **Relatório do banco:** montante total, contas com saldo positivo, maior e menor saldo e dashboard.
+* **Relatório do cliente:** gráfico de pizza do patrimônio, barras de entradas e saídas por mês, linha do saldo com reta de tendência (regressão linear) e em quantos meses a conta chega a um valor.
+* **Regras de remoção:** conta só sai com saldo zero; cliente só sai se todas as contas estiverem zeradas (com confirmação, as contas são encerradas junto).
+* **Padrão brasileiro:** valores mostrados como `R$ 1234,56` e digitados com vírgula ou ponto.
 
 ## Estrutura do projeto
-* `principal/banco.py`: classe `Banco` (Singleton), com a lista de agências.
-* `principal/agencia.py`, `principal/cliente.py`: entidades, com `to_dict` e `from_dict` aninhados.
-* `principal/conta.py`, `principal/conta_corrente.py`, `principal/conta_poupanca.py`: hierarquia de contas.
-* `principal/transacao.py`: classe `Transacao`.
-* `principal/conta_factory.py`: fábrica de contas.
-* `principal/dashboard.py`: números do painel.
-* `principal/excecoes.py`: exceções do banco.
-* `principal/armazenamento.py`: leitura e gravação do `dados_bancarios.json`.
-* `principal/cpf.py`: limpeza, validação e formatação de CPF.
-* `principal/main.py` e `principal/menu.py`: interface de console.
-* `testes/`: testes automatizados, uma pasta separada do código.
-* `conftest.py` (na raiz): configura o caminho das pastas, zera o `Banco` entre os testes e fornece uma cópia do JSON do professor para os testes que gravam arquivo.
-* `docs/modelo_classes.puml`: diagrama de classes.
-* `dados_bancarios.json`: dados do professor (15 agências, 2.200 clientes e 2.927 contas).
+
+Fluxo dos dados:
+
+```
+dados_bancarios.json
+      │  ler_json()                          armazenamento.py
+      ▼
+Banco.iniciar() ─► Agencia.from_dict() ─► Cliente.from_dict() ─► ContaCorrente / ContaPoupanca.from_dict() ─► Transacao.from_dict()
+      │
+      ├── console:  principal/main.py + menu.py
+      └── web:      web/app.py + templates/      (gráficos: relatorio.py, tendência: tendencia.py)
+      │
+      ▼
+Banco.encerrar() ─► to_dict() de cada agência ─► gravar_json() ─► dados_bancarios.json
+```
+
+```
+LMSBank/
+├── principal/
+│   ├── banco.py               # Banco (Singleton)
+│   ├── agencia.py, cliente.py # entidades, com to_dict e from_dict
+│   ├── conta.py               # Conta (abstrata) e formatar_moeda
+│   ├── conta_corrente.py
+│   ├── conta_poupanca.py
+│   ├── transacao.py
+│   ├── dashboard.py           # números do relatório geral
+│   ├── relatorio.py           # gráficos Plotly (pizza, barras e linha)
+│   ├── tendencia.py           # regressão linear e meses até o valor-alvo
+│   ├── armazenamento.py       # leitura e gravação do JSON
+│   ├── cpf.py                 # limpar, validar e formatar CPF
+│   ├── main.py, menu.py       # console
+├── web/
+│   ├── app.py                 # rotas Flask
+│   ├── templates/             # páginas HTML (Jinja2)
+│   ├── static/css/style.css
+│   └── requirements.txt
+├── testes/                    # testes automatizados (pytest)
+├── conftest.py                # caminhos das pastas e fixtures dos testes
+└── dados_bancarios.json       # dados do professor
+```
 
 ## Web
-O banco tem uma interface web (Flask + HTML + CSS) que usa o mesmo `Banco`:
-* `web/app.py`: rotas Flask. O `Banco` é carregado uma vez, quando o servidor sobe.
-* `web/templates/`: páginas HTML (Jinja2). `base.html` é o layout comum e `_paginacao.html` traz os botões das listas paginadas.
-* `web/static/css/style.css`: estilo visual.
 
-Com 2.200 clientes e 2.927 contas, as listas são **paginadas (50 por página)** e podem ser filtradas por agência.
+A interface web (Flask + HTML + CSS) usa o mesmo `Banco` do console e tem todas as operações dele. As listas são paginadas (50 por página) e os valores aparecem no padrão brasileiro pelo filtro `moeda` dos templates.
 
 | Página | Rota | O que mostra |
 |--------|------|--------------|
-| Clientes | `/clientes` | Lista paginada, busca por CPF e filtro `?agencia=0001` |
+| Agências | `/agencias` | Lista das agências |
+| Agência | `/agencias/<numero>` | Dados, montante e clientes da agência |
+| Clientes | `/clientes` | Lista com busca por CPF, nome e filtro por agência |
 | Cadastrar cliente | `/clientes/novo` | Formulário com escolha da agência |
 | Atualizar cadastro | `/clientes/<cpf>/atualizar` | Altera nome, telefone e e-mail |
-| Contas | `/contas` | Lista paginada; `?saldo=positivo` filtra contas com saldo > 0 e `?agencia=0001` filtra por agência |
-| Cadastrar conta | `/contas/novo` | Formulário com escolha da agência |
-| Extrato | `/contas/<numero>/extrato` | Dados da conta e transações (mais recentes primeiro) |
-| Remover conta | `/contas/<numero>/remover` (POST) | Remove a conta do cliente |
-| Operações | `/operacoes` | Depositar, sacar, transferir, saldo, extrato, chave Pix, tarifa, rendimento, projeção e resgate total |
-| Relatório | `/dashboard` | Nº de clientes, agências e contas, saldo total, médio, maior e menor saldo e o resumo de cada agência |
+| Remover cliente | `/clientes/<cpf>/remover` | Confirmação, com a lista de contas que serão encerradas |
+| Contas | `/contas` | Lista com busca por número, CPF, nome, agência e saldo positivo |
+| Cadastrar conta | `/contas/novo` | Formulário com escolha da agência e do tipo |
+| Extrato | `/contas/<numero>/extrato` | Dados da conta e transações com o saldo após cada uma |
+| Contas encerradas | `/contas/encerradas` | Contas removidas, com data e extrato |
+| Operações | `/operacoes` | Depósito, saque, transferência, saldo, extrato, Pix, tarifa, rendimento, projeção e resgate |
+| Relatório do banco | `/dashboard` | Números gerais, maior e menor saldo e resumo por agência |
+| Relatório do cliente | `/relatorio-cliente` | Gráficos do cliente e da conta escolhida, tendência e meses até o valor-alvo |
+
+### Telas
+
+**Agências**
+![Agências](docs/prints/agencias.png)
+
+**Dados de uma agência**
+![Agência](docs/prints/agencia.png)
+
+**Clientes**
+![Clientes](docs/prints/clientes.png)
+
+**Cadastrar cliente**
+![Cadastrar cliente](docs/prints/cliente-novo.png)
+
+**Atualizar cadastro**
+![Atualizar cadastro](docs/prints/cliente-atualizar.png)
+
+**Remover cliente**
+![Remover cliente](docs/prints/cliente-remover.png)
+
+**Contas**
+![Contas](docs/prints/contas.png)
+
+**Cadastrar conta**
+![Cadastrar conta](docs/prints/conta-nova.png)
+
+**Extrato**
+![Extrato](docs/prints/extrato.png)
+
+**Contas encerradas**
+![Contas encerradas](docs/prints/contas-encerradas.png)
+
+**Operações**
+![Operações](docs/prints/operacoes.png)
+
+**Relatório do banco**
+![Relatório do banco](docs/prints/dashboard.png)
+
+**Relatório do cliente**
+![Relatório do cliente](docs/prints/relatorio-cliente.png)
+
+**Relatório do cliente: gráficos da conta e tendência**
+![Gráficos da conta](docs/prints/relatorio-conta.png)
 
 ## Como rodar
 
-Console (na raiz do projeto):
+Instale as bibliotecas (na raiz do projeto). O console também precisa delas, porque os gráficos usam Plotly, pandas e statsmodels:
+```
+pip install -r web/requirements.txt
+```
+
+**Console** (na raiz do projeto):
 ```
 python principal/main.py
 ```
 
-Web:
+**Web:**
 ```
 cd web
-pip install -r requirements.txt
 python app.py
 ```
-Depois abrir http://127.0.0.1:5000. Para os dados serem salvos, encerre o servidor com Ctrl+C.
+Depois abra http://127.0.0.1:5000. Os gráficos carregam o Plotly pela internet. Para os dados serem salvos, encerre o servidor com Ctrl+C.
 
-## Como rodar os testes
-
-Na raiz do projeto (a pasta que contém `conftest.py`):
+**Testes** (na raiz, a pasta que contém `conftest.py`):
 ```
 pip install pytest
 python -m pytest
 ```
-Os testes que usam o JSON do professor trabalham numa cópia temporária, então o `dados_bancarios.json` original não é alterado.
+Os testes que usam o JSON do professor trabalham numa cópia temporária, então o `dados_bancarios.json` não é alterado. A maior parte dos testes foi escrita com o auxílio do Gemini (Google).
 
 ## Créditos e referências
 
-### Validação de CPF (`principal/cpf.py`)
-O algoritmo dos dígitos verificadores (pesos de 10 a 2 no 1º dígito e de 11 a 2 no 2º, resto da divisão por 11 menor que 2 vira 0, e recusa de CPFs com todos os dígitos iguais) segue o método explicado nestas fontes. O código foi escrito por nós, com base nessa lógica:
-* DIO – *Como criar um validador de CPF com Python*: https://www.dio.me/articles/16-como-criar-um-validador-de-cpf-com-python-8ea27e2db9d0
-* Valor Final – *Dígito verificador do CPF: como calcular e validar*: https://valorfinal.com.br/guia/digito-verificador-do-cpf
-* TabNews – *Como funciona um gerador de CPF (apenas o conceito)*: https://www.tabnews.com.br/cacatua/como-funciona-um-gerador-de-cpf-apenas-o-conceito
+### CPF (`principal/cpf.py`)
+O CPF não é mais validado ao criar um `Cliente`: os clientes do JSON do professor são carregados como estão. O `cpf.py` hoje serve para limpar e formatar o CPF e para conferir os dígitos verificadores só quando um cliente novo é cadastrado. O cálculo (pesos de 10 a 2 no 1º dígito e de 11 a 2 no 2º, resto da divisão por 11 menor que 2 vira 0, e recusa de CPFs com todos os dígitos iguais) foi escrito por nós com base nestas fontes:
+* DIO – *#16 Como criar um validador de CPF com Python* (usa o mesmo CPF de exemplo dos nossos testes, 529.982.247-25): https://www.dio.me/articles/16-como-criar-um-validador-de-cpf-com-python-8ea27e2db9d0
+* Gist de Estevan Ulian – mesmo laço `soma += dígito * (10 - i)` e a recusa de dígitos repetidos (em PHP): https://gist.github.com/estevan-ulian/863c69f7e89750a5942906932b125491
+* Gist de Guilherme Sehn – regra `resto < 2 ? 0 : 11 - resto` e o CPF de teste 111.444.777-35 (em PHP): https://gist.github.com/guisehn/3276015
+* Repositório *validador-cpf-python* (João Pedro D'Angelo), versão simples com `for` em Python: https://github.com/Dangelo-JP/validador-cpf-python
 
 ### Padrões de projeto
+* Singleton em Python com atributo de classe e `@staticmethod` (mesma forma do `get_instancia`): https://gist.github.com/drgarcia1986/9493731
 * Refactoring Guru – Singleton: https://refactoring.guru/pt-br/design-patterns/singleton
-* Refactoring Guru – Factory Method: https://refactoring.guru/pt-br/design-patterns/factory-method
-* Refactoring Guru – Template Method: https://refactoring.guru/pt-br/design-patterns/template-method
+* Refactoring Guru – Template Method, exemplo em Python: https://refactoring.guru/design-patterns/template-method/python/example
+* Coddy – Padrão Template Method em Python: https://coddy.tech/learn/pt/python/object_oriented_programming/template_method_pattern
+
+### Gráficos e regressão (`principal/relatorio.py`, `principal/tendencia.py`)
+* Notebook da Etapa 6 do professor (`ProgramacaoA_Etapa_6_PA.ipynb`): gráficos Plotly e regressão com statsmodels.
+* Plotly – exportar o gráfico como HTML para um template Jinja (`to_html(full_html=False)`): https://plotly.com/python/interactive-html-export
+* statsmodels – Ordinary Least Squares (`sm.OLS(...).fit()` e `params`): https://www.statsmodels.org/v0.15.0/examples/notebooks/generated/ols.html
+* DataRobot – *Ordinary Least Squares Regression in Python* (regressão simples com `sm.add_constant`): https://www.datarobot.com/blog/ordinary-least-squares-in-python
 
 ### Flask (`web/app.py`)
 Rotas, `render_template`, `request`, `redirect`/`url_for`, arquivos estáticos e mensagens `flash`:
@@ -204,9 +326,15 @@ Rotas, `render_template`, `request`, `redirect`/`url_for`, arquivos estáticos e
 * Siddhartha Roy (DEV Community) – *A complete beginner friendly Python Flask tutorial*: https://dev.to/sid86dev/a-complete-beginner-friendly-python-flask-tutorial-learn-from-basic-template-rendering-to-deploying-in-web-servers-5ack
 * Projeto de apoio indicado pelo professor: https://github.com/AnotherOne07/sistema-bancario-progA
 
-### HTML (`web/templates/`)
+### HTML e CSS (`web/templates/`, `web/static/css/style.css`)
 * MDN Web Docs – Aprender HTML: https://developer.mozilla.org/pt-BR/docs/Learn/HTML
 * web.dev – Aprenda HTML: https://web.dev/learn/html/welcome?hl=pt-BR
+* MDN Web Docs – Primeiros passos com CSS: https://developer.mozilla.org/pt-BR/docs/Learn/CSS/First_steps
+* web.dev – Aprenda CSS: https://web.dev/learn/css?hl=pt-br
+
+### Testes
+A maior parte dos testes em `testes/` foi escrita com o auxílio do Gemini (Google).
+-BR
 
 ### CSS (`web/static/css/style.css`)
 * MDN Web Docs – Primeiros passos com CSS: https://developer.mozilla.org/pt-BR/docs/Learn/CSS/First_steps

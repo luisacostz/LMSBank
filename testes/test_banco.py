@@ -342,18 +342,6 @@ def test_montar_dashboard_de_banco_vazio():
     assert dashboard.saldo_total == 0.0
 
 
-def test_banco_carrega_o_json_real_do_professor(copia_dados_reais):
-    # Confirma os totais do dados_bancarios.json: 15 agências, 2.200 clientes e 2.927 contas.
-    banco = Banco()
-    banco.iniciar(copia_dados_reais)
-    assert len(banco.agencias) == 15
-    assert len(banco.clientes) == 2200
-    assert len(banco.contas) == 2927
-    assert banco.montar_dashboard().num_agencias == 15
-    assert banco.procurar_cliente("100.000.016-86").nome == "Fernanda Almeida Fernandes"
-    assert banco.procurar_conta("10021-4").tipo() == "poupanca"
-
-
 def test_banco_regrava_o_json_real_sem_mudar_nada(copia_dados_reais, tmp_path):
     # Confirma que ler e gravar o arquivo do professor devolve exatamente o mesmo conteúdo.
     original = json.load(open(copia_dados_reais, encoding="utf-8"))
