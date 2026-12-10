@@ -25,7 +25,6 @@ from conta_corrente import ContaCorrente
 from conta_poupanca import ContaPoupanca
 from cpf import formatar_cpf, limpar_cpf, validar_cpf
 from relatorio import grafico_barras, grafico_linha, grafico_pizza, mensagem_meses
-from excecoes import BancoError, OperacaoInvalidaError, ValorInvalidoError
 
 # Configurações globais do Flask e do banco de dados
 CAMINHO_JSON = os.path.join(RAIZ_PROJETO, "dados_bancarios.json")
@@ -71,55 +70,12 @@ def ler_valor(texto):
         return None
 
 
-# Função para converter a quantidade de meses para inteiro positivo
+# Função para converter a quantidade de meses para inteiro; devolve None se não for um número inteiro
 def ler_meses(texto):
     try:
-        meses = int(str(texto).strip())
+        return int(str(texto).strip())
     except ValueError:
-        raise ValorInvalidoError("Quantidade de meses inválida. Digite um número inteiro.")
-    if meses <= 0:
-        raise ValorInvalidoError("A quantidade de meses deve ser maior que zero.")
-    return meses
-
-
-# Função para buscar uma agência pelo número
-def obter_agencia(numero):
-    agencia = banco.procurar_agencia(numero)
-    if agencia is None:
-        raise OperacaoInvalidaError("Agência não encontrada.")
-    return agencia
-
-
-# Função para buscar uma conta pelo número
-def obter_conta(numero):
-    conta = banco.procurar_conta(numero)
-    if conta is None:
-        raise OperacaoInvalidaError("Conta não encontrada.")
-    return conta
-
-
-# Função para buscar uma conta e validar se é conta corrente
-def obter_conta_corrente(numero):
-    conta = obter_conta(numero)
-    if not isinstance(conta, ContaCorrente):
-        raise OperacaoInvalidaError("Esta operação só existe para conta corrente.")
-    return conta
-
-
-# Função para buscar uma conta e validar se é conta poupança
-def obter_conta_poupanca(numero):
-    conta = obter_conta(numero)
-    if not isinstance(conta, ContaPoupanca):
-        raise OperacaoInvalidaError("Esta operação só existe para conta poupança.")
-    return conta
-
-
-# Função para buscar um cliente pelo CPF
-def obter_cliente(cpf):
-    cliente = banco.procurar_cliente(cpf)
-    if cliente is None:
-        raise OperacaoInvalidaError("Cliente não encontrado.")
-    return cliente
+        return None
 
 
 # Função para buscar uma conta ativa ou encerrada pelo número (o extrato de conta encerrada continua disponível)
@@ -232,46 +188,43 @@ def clientes():
 def cliente_novo():
     if request.method == "GET":
         return render_template("cliente_novo.html", ativo="clientes", agencias=banco.agencias)
-    try:
-        agencia = obter_agencia(request.form.get("agencia", ""))
-        cliente = Cliente(
-            nome=request.form.get("nome", "").strip(),
-            cpf=request.form.get("cpf", ""),
-            email=request.form.get("email", "").strip(),
-            telefone=request.form.get("telefone", "").strip(),
-        )
-        if not validar_cpf(cliente.cpf):
-            raise OperacaoInvalidaError("CPF inválido!")
-        if not banco.cadastrar_cliente(cliente, agencia):
-            raise OperacaoInvalidaError("Este CPF já está cadastrado no sistema!")
-    except BancoError as erro:
-        flash(str(erro), "erro")
-        return redirect(url_for("cliente_novo"))
-    flash("Cliente cadastrado com sucesso!", "ok")
-    return redirect(url_for("clientes", agencia=agencia.numero))
+    agencia = banco.procurar_agencia(request.form.get("agencia", ""))
+    cliente = Cliente(
+        nome=request.form.get("nome", "").strip(),
+        cpf=request.form.get("cpf", ""),
+        email=request.form.get("email", "").strip(),
+        telefone=request.form.get("telefone", "").strip(),
+    )
+    if agencia is None:
+        flash("Agência não encontrada.", "erro")
+    elif not validar_cpf(cliente.cpf):
+        flash("CPF inválido!", "erro")
+    elif not banco.cadastrar_cliente(cliente, agencia):
+        flash("Este CPF já está cadastrado no sistema!", "erro")
+    else:
+        flash("Cliente cadastrado com sucesso!", "ok")
+        return redirect(url_for("clientes", agencia=agencia.numero))
+    return redirect(url_for("cliente_novo"))
 
 
 # Função para exibir o formulário e atualizar os dados cadastrais de um cliente
 @app.route("/clientes/<cpf>/atualizar", methods=["GET", "POST"])
 def cliente_atualizar(cpf):
-    try:
-        cliente = obter_cliente(cpf)
-    except BancoError as erro:
-        flash(str(erro), "erro")
+    cliente = banco.procurar_cliente(cpf)
+    if cliente is None:
+        flash("Cliente não encontrado.", "erro")
         return redirect(url_for("clientes"))
     if request.method == "GET":
         return render_template("cliente_atualizar.html", ativo="clientes", cliente=cliente)
-    try:
-        if not request.form.get("nome", "").strip():
-            raise OperacaoInvalidaError("O nome não pode ficar vazio.")
-        cliente.atualizar_cadastro(
-            nome=request.form.get("nome", "").strip(),
-            telefone=request.form.get("telefone", "").strip(),
-            email=request.form.get("email", "").strip(),
-        )
-    except BancoError as erro:
-        flash(str(erro), "erro")
+    nome = request.form.get("nome", "").strip()
+    if not nome:
+        flash("O nome não pode ficar vazio.", "erro")
         return redirect(url_for("cliente_atualizar", cpf=cliente.cpf))
+    cliente.atualizar_cadastro(
+        nome=nome,
+        telefone=request.form.get("telefone", "").strip(),
+        email=request.form.get("email", "").strip(),
+    )
     flash("Cadastro atualizado com sucesso!", "ok")
     return redirect(url_for("clientes", cpf=cliente.cpf))
 
@@ -373,21 +326,23 @@ def contas():
 def conta_novo():
     if request.method == "GET":
         return render_template("conta_novo.html", ativo="contas", agencias=banco.agencias)
-    try:
-        agencia = obter_agencia(request.form.get("agencia", ""))
-        numero = request.form.get("numero", "").strip()
-        if numero == "":
-            raise OperacaoInvalidaError("Número da conta inválido.")
-        cliente = obter_cliente(limpar_cpf(request.form.get("cpf", "")))
-        tipo = request.form.get("tipo", "corrente")
+    agencia = banco.procurar_agencia(request.form.get("agencia", ""))
+    numero = request.form.get("numero", "").strip()
+    cliente = banco.procurar_cliente(limpar_cpf(request.form.get("cpf", "")))
+    tipo = request.form.get("tipo", "corrente")
+    if agencia is None:
+        flash("Agência não encontrada.", "erro")
+    elif numero == "":
+        flash("Número da conta inválido.", "erro")
+    elif cliente is None:
+        flash("Cliente não encontrado.", "erro")
+    else:
         conta = banco.criar_conta(tipo, numero, cliente=cliente, agencia=agencia)
-        if not banco.cadastrar_conta(conta, agencia):
-            raise OperacaoInvalidaError("Conta não cadastrada: número repetido ou titular de outra agência.")
-    except BancoError as erro:
-        flash(str(erro), "erro")
-        return redirect(url_for("conta_novo"))
-    flash(f"Conta {NOMES_TIPO[conta.tipo()]} cadastrada com sucesso!", "ok")
-    return redirect(url_for("contas", agencia=agencia.numero))
+        if banco.cadastrar_conta(conta, agencia):
+            flash(f"Conta {NOMES_TIPO[conta.tipo()]} cadastrada com sucesso!", "ok")
+            return redirect(url_for("contas", agencia=agencia.numero))
+        flash("Conta não cadastrada: número repetido ou titular de outra agência.", "erro")
+    return redirect(url_for("conta_novo"))
 
 
 # Função para juntar cada transação ao saldo depois dela, da mais recente para a mais antiga
@@ -537,11 +492,9 @@ def op_transferir():
 # Função para consultar o saldo atual e disponível de uma conta
 @app.route("/operacoes/saldo", methods=["POST"])
 def op_saldo():
-    numero = request.form.get("numero_conta", "").strip()
-    try:
-        conta = obter_conta(numero)
-    except BancoError as erro:
-        flash(str(erro), "erro")
+    conta = banco.procurar_conta(request.form.get("numero_conta", ""))
+    if conta is None:
+        flash("Conta não encontrada.", "erro")
         return redirect(url_for("operacoes"))
     texto = (
         f"Saldo: {formatar_moeda(conta.get_saldo())}\n"
@@ -557,11 +510,9 @@ def op_saldo():
 # Função para redirecionar ao extrato da conta informada
 @app.route("/operacoes/extrato", methods=["POST"])
 def op_extrato():
-    numero = request.form.get("numero_conta", "").strip()
-    try:
-        conta = obter_conta(numero)
-    except BancoError as erro:
-        flash(str(erro), "erro")
+    conta = banco.procurar_conta(request.form.get("numero_conta", ""))
+    if conta is None:
+        flash("Conta não encontrada.", "erro")
         return redirect(url_for("operacoes"))
     return redirect(url_for("conta_extrato", numero=conta.numero))
 
@@ -585,61 +536,85 @@ def op_chave_pix():
 # Função para cobrar a tarifa mensal de uma conta corrente
 @app.route("/operacoes/tarifa", methods=["POST"])
 def op_tarifa():
-    try:
-        conta = obter_conta_corrente(request.form.get("numero_conta", ""))
-        conta.cobrar_tarifa_mensal()
-    except BancoError as erro:
-        flash(str(erro), "erro")
+    conta = banco.procurar_conta(request.form.get("numero_conta", ""))
+    if conta is None:
+        flash("Conta não encontrada.", "erro")
+    elif not isinstance(conta, ContaCorrente):
+        flash("Esta operação só existe para conta corrente.", "erro")
+    elif conta.tarifa_mensal <= 0:
+        flash("Esta conta é isenta de tarifa mensal.", "erro")
+    # A cobrança não devolve nada, então o saldo disponível é conferido antes de chamar
+    elif conta.tarifa_mensal > conta.saldo_disponivel():
+        flash("Saldo insuficiente para cobrar a tarifa.", "erro")
     else:
-        flash(f"Tarifa mensal cobrada. Saldo atual: {formatar_moeda(conta.saldo)}", "ok")
+        conta.cobrar_tarifa_mensal()
+        flash(f"Tarifa de {formatar_moeda(conta.tarifa_mensal)} cobrada. Saldo atual: {formatar_moeda(conta.saldo)}", "ok")
     return redirect(url_for("operacoes"))
 
 
 # Função para aplicar 1 mês de rendimento em uma conta poupança
 @app.route("/operacoes/rendimento", methods=["POST"])
 def op_rendimento():
-    try:
-        conta = obter_conta_poupanca(request.form.get("numero_conta", ""))
-        conta.aplicar_rendimento()
-    except BancoError as erro:
-        flash(str(erro), "erro")
+    conta = banco.procurar_conta(request.form.get("numero_conta", ""))
+    if conta is None:
+        flash("Conta não encontrada.", "erro")
+    elif not isinstance(conta, ContaPoupanca):
+        flash("Esta operação só existe para conta poupança.", "erro")
     else:
-        flash(f"Rendimento aplicado. Saldo atual: {formatar_moeda(conta.saldo)}", "ok")
+        # O rendimento não devolve nada: o ganho é a diferença entre o saldo depois e antes
+        saldo_antes = conta.saldo
+        conta.aplicar_rendimento()
+        ganho = conta.saldo - saldo_antes
+        if ganho <= 0:
+            flash("Não há saldo para render.", "erro")
+        else:
+            flash(f"Rendimento de {formatar_moeda(ganho)} aplicado. Saldo atual: {formatar_moeda(conta.saldo)}", "ok")
     return redirect(url_for("operacoes"))
 
 
 # Função para calcular a projeção de rendimento de uma conta poupança
 @app.route("/operacoes/projecao", methods=["POST"])
 def op_projecao():
-    try:
-        conta = obter_conta_poupanca(request.form.get("numero_conta", ""))
-        meses = ler_meses(request.form.get("meses", ""))
-        projecao = conta.consultar_projecao_rendimento(meses)
-    except BancoError as erro:
-        flash(str(erro), "erro")
-        return redirect(url_for("operacoes"))
-    texto = (
-        f"Saldo atual: {formatar_moeda(conta.saldo)}\n"
-        f"Saldo projetado em {meses} mês(es): {formatar_moeda(projecao)}"
-    )
-    return render_template(
-        "operacoes.html",
-        ativo="operacoes",
-        resultado_saldo={"numero": conta.numero, "texto": texto, "titulo": "Projeção de rendimento"},
-    )
+    conta = banco.procurar_conta(request.form.get("numero_conta", ""))
+    meses = ler_meses(request.form.get("meses", ""))
+    if conta is None:
+        flash("Conta não encontrada.", "erro")
+    elif not isinstance(conta, ContaPoupanca):
+        flash("Esta operação só existe para conta poupança.", "erro")
+    elif meses is None:
+        flash("Quantidade de meses inválida. Digite um número inteiro.", "erro")
+    elif meses <= 0:
+        flash("A quantidade de meses deve ser maior que zero.", "erro")
+    else:
+        # A projeção devolve só o rendimento; o saldo projetado é o saldo atual mais esse rendimento
+        ganho = conta.consultar_projecao_rendimento(meses)
+        texto = (
+            f"Saldo atual: {formatar_moeda(conta.saldo)}\n"
+            f"Rendimento projetado em {meses} mês(es): {formatar_moeda(ganho)}\n"
+            f"Saldo projetado: {formatar_moeda(conta.saldo + ganho)}"
+        )
+        return render_template(
+            "operacoes.html",
+            ativo="operacoes",
+            resultado_saldo={"numero": conta.numero, "texto": texto, "titulo": "Projeção de rendimento"},
+        )
+    return redirect(url_for("operacoes"))
 
 
 # Função para realizar o resgate total de uma conta poupança
 @app.route("/operacoes/resgate", methods=["POST"])
 def op_resgate():
-    try:
-        conta = obter_conta_poupanca(request.form.get("numero_conta", ""))
-        saldo_antes = conta.saldo
-        conta.resgate_total()
-    except BancoError as erro:
-        flash(str(erro), "erro")
+    conta = banco.procurar_conta(request.form.get("numero_conta", ""))
+    if conta is None:
+        flash("Conta não encontrada.", "erro")
+    elif not isinstance(conta, ContaPoupanca):
+        flash("Esta operação só existe para conta poupança.", "erro")
     else:
-        flash(f"Resgate total realizado: {formatar_moeda(saldo_antes)}. Saldo atual: {formatar_moeda(conta.saldo)}", "ok")
+        valor = conta.resgate_total()
+        if valor == 0:
+            flash("Não há saldo para resgatar.", "erro")
+        else:
+            flash(f"Resgate total realizado: {formatar_moeda(valor)}. Saldo atual: {formatar_moeda(conta.saldo)}", "ok")
     return redirect(url_for("operacoes"))
 
 
