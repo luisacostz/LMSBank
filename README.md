@@ -1,4 +1,5 @@
 # LMSBank
+
 Sistema bancário em Python feito para a disciplina COMP0496 – Programação A, com interface de console e interface web (Flask). O projeto é orientado a objetos e trabalha com o arquivo `dados_bancarios.json` do Professor Kalil Brito, que na versão original tem 15 agências, 2.200 clientes, 2.927 contas e o histórico de transações de cada conta.
 
 **Autores:** Luísa Costa, Murilo Santana e Sarah Beatriz.
@@ -232,46 +233,49 @@ A interface web (Flask + HTML + CSS) usa o mesmo `Banco` do console e tem todas 
 ### Telas
 
 **Agências**
-![Agências](docs/prints/agencias.png)
+![Agências](docs/prints/agencias.png.png)
 
 **Dados de uma agência**
-![Agência](docs/prints/agencia.png)
+![Agência](docs/prints/agencia.png.png)
 
 **Clientes**
-![Clientes](docs/prints/clientes.png)
+![Clientes](docs/prints/clientes.png.png)
 
 **Cadastrar cliente**
-![Cadastrar cliente](docs/prints/cliente-novo.png)
+![Cadastrar cliente](docs/prints/cliente-novo.png.png)
 
 **Atualizar cadastro**
-![Atualizar cadastro](docs/prints/cliente-atualizar.png)
+![Atualizar cadastro](docs/prints/cliente-atualizar.png.png)
 
 **Remover cliente**
-![Remover cliente](docs/prints/cliente-remover.png)
+![Remover cliente](docs/prints/cliente-remover.png.png)
 
 **Contas**
-![Contas](docs/prints/contas.png)
+![Contas](docs/prints/contas.png.png)
 
 **Cadastrar conta**
-![Cadastrar conta](docs/prints/conta-nova.png)
+![Cadastrar conta](docs/prints/conta-nova.png.png)
 
 **Extrato**
-![Extrato](docs/prints/extrato.png)
+![Extrato](docs/prints/extrato.png.png)
 
 **Contas encerradas**
-![Contas encerradas](docs/prints/contas-encerradas.png)
+![Contas encerradas](docs/prints/contas-encerradas.png.png)
 
 **Operações**
-![Operações](docs/prints/operacoes.png)
+![Operações](docs/prints/operacoes-1.png.png)
+
+**Operações (continuação)**
+![Operações, continuação](docs/prints/operacoes-2.png.png)
 
 **Relatório do banco**
-![Relatório do banco](docs/prints/dashboard.png)
+![Relatório do banco](docs/prints/dashboard.png.png)
 
 **Relatório do cliente**
-![Relatório do cliente](docs/prints/relatorio-cliente.png)
+![Relatório do cliente](docs/prints/relatorio-cliente.png.png)
 
 **Relatório do cliente: gráficos da conta e tendência**
-![Gráficos da conta](docs/prints/relatorio-conta.png)
+![Gráficos da conta](docs/prints/relatorio-conta.png.png)
 
 ## Como rodar
 
@@ -332,10 +336,5 @@ Rotas, `render_template`, `request`, `redirect`/`url_for`, arquivos estáticos e
 * MDN Web Docs – Primeiros passos com CSS: https://developer.mozilla.org/pt-BR/docs/Learn/CSS/First_steps
 * web.dev – Aprenda CSS: https://web.dev/learn/css?hl=pt-br
 
-### Testes
-A maior parte dos testes em `testes/` foi escrita com o auxílio do Gemini (Google).
--BR
-
-### CSS (`web/static/css/style.css`)
-* MDN Web Docs – Primeiros passos com CSS: https://developer.mozilla.org/pt-BR/docs/Learn/CSS/First_steps
-* web.dev – Aprenda CSS: https://web.dev/learn/css?hl=pt-br
+### Uso de IA:
+A maior parte dos testes em `testes/` foi escrita com o auxílio do Gemini (Google). Assim como o README.md
